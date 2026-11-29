@@ -3088,6 +3088,31 @@ for (const t of [jpTube, jpTubeTop]) { t.userData.radial = 14; t.userData.smooth
 const cuffTube = makeTube(0x24485a, 0.007, '혈압 커프 호스', 'E6', () => cuff.userData.side === 'R' ? '커프: Rt. arm' : '커프: Lt. arm (save 팔)');
 const cordTube = makeTube(0xd8d2c0, 0.004, 'Call bell 줄', 'E8', () => bell.userData.fixed ? '환자 손이 닿는 곳' : '바닥에 떨어져 있음');
 const spo2Tube = makeTube(0xf4f4f2, 0.003, 'SpO₂ 케이블', null, () => 'Lt. 검지 SpO₂ 센서 → 모니터');
+// 모니터 옆면 포트 (위→아래: 검정 NIBP · 초록 ECG · 파랑 SpO₂ · 보라). monPort(파란 포트 부근) 기준 모니터 스탠드 좌표 오프셋
+// 실제 병실 모니터처럼 각 줄이 제 포트에 꽂힌 플러그로 들어감 (ECG 회색 플러그, SpO₂ 흰 플러그, NIBP 금속 커넥터)
+const MON_PORT_OFS = { nibp: V(0.0105, 0.083, -0.0172), ecg: V(0.0094, 0.041, -0.0203), spo2: V(0.011, 0.009, -0.0185) };
+const monPlugs = {};
+function monPortAt(k, out = 0) {                     // out: 옆면에서 바깥(포트 앞)으로 뺀 거리 (m)
+  monitorGroup.updateMatrixWorld(true);
+  const base = monitorGroup.worldToLocal(monPort.getWorldPosition(new THREE.Vector3()));
+  return monitorGroup.localToWorld(base.add(MON_PORT_OFS[k]).add(V(-out, 0, 0)));
+}
+function placeMonPlugs() {
+  monitorGroup.updateMatrixWorld(true);
+  const base = monitorGroup.worldToLocal(monPort.getWorldPosition(new THREE.Vector3()));
+  for (const [k, col, r, len, metal] of [['ecg', 0xc9cdcf, 0.0098, 0.042, false], ['spo2', 0xeeeeea, 0.0092, 0.04, false], ['nibp', 0xb8bec2, 0.0062, 0.024, true]]) {
+    if (!monPlugs[k]) {
+      const g = group(monitorGroup);
+      const m = metal ? mat(col, { metalness: 0.7, roughness: 0.3 }) : mat(col, { roughness: 0.45 });
+      add(g, CYL(r, len, 18), m, -len / 2, 0, 0).rotation.z = Math.PI / 2;                                   // 플러그 몸통 (포트에서 바깥으로)
+      if (!metal) for (const dx of [0.008, 0.016, 0.024]) add(g, CYL(r + 0.0008, 0.002, 18), mat(col - 0x101010, { roughness: 0.5 }), -dx, 0, 0).rotation.z = Math.PI / 2;   // 손잡이 홈
+      add(g, CYL(r * 0.55, 0.016, 12), m, -len - 0.006, 0, 0).rotation.z = Math.PI / 2;                       // 줄이 나오는 꼬리 (스트레인 릴리프)
+      tag(g, { ecg: 'ECG 포트 (초록)', spo2: 'SpO₂ 포트 (파랑)', nibp: 'NIBP 포트' }[k], () => k === 'ecg' ? '심전도 케이블이 꽂혀 있음 (바구니에 정리, 현재 미사용)' : '케이블이 꽂혀 있음');
+      monPlugs[k] = g;
+    }
+    monPlugs[k].position.copy(base.clone().add(MON_PORT_OFS[k]));
+  }
+}
 const monPwrTube = makeTube(0x2b3136, 0.0055, '모니터 전원선', null, () => '모니터 뒷면 → 벽 콘센트 (연결됨)');
 const bedPwrTube = makeTube(0x2b3136, 0.0055, '침대 전원선', null, () => '침대 머리 쪽 → 벽 콘센트 (연결됨)');
 { const cn = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.05), new THREE.MeshStandardMaterial({ color:0x2b3136, roughness:0.55 })); cn.position.set(-0.178, 0.36, -1.72); world.add(cn); }   // 침대 전동 장치 옆면 전원 커넥터
@@ -3097,7 +3122,6 @@ const _v = new THREE.Vector3();
 function hg(x, y, z) { return headGroup.localToWorld(_v.set(x, y, z).clone()); }
 const _spoP = new THREE.Vector3();
 function rebuildSpo2() {
-  const port = monPort.getWorldPosition(new THREE.Vector3());
   // SpO₂ 케이블: Lt. 검지 → 손등 테이프 → 손목 → 침대 가장자리 → 모니터
   if (patientRig && patientRig.spo2) {
     const r = patientRig;
@@ -3109,7 +3133,7 @@ function rebuildSpo2() {
     const ex = headGroup.worldToLocal(last.clone());
     const lift = (x, dz) => headGroup.localToWorld(V(x, 0.014, ex.z + dz));
     setTube(spo2Tube, [r.spo2.localToWorld(V(0, 0.006, -0.012)), ...sp, lift(last.x + 0.07, -0.015), lift(0.42, -0.08),
-      V(0.462, 0.98, mz - 0.12), V(0.49, 1.13, mz - 0.15), V(0.6, 1.06, mz - 0.2), V(0.66, 0.97, -1.2), V(0.78, 0.93, -1.48), port]);
+      V(0.462, 0.98, mz - 0.12), V(0.49, 1.13, mz - 0.15), V(0.6, 1.06, mz - 0.2), V(0.66, 0.97, -1.2), V(0.7, 0.98, -1.46), monPortAt('spo2', 0.09).add(V(0, -0.05, 0)), monPortAt('spo2', 0.062), monPortAt('spo2', 0.05)]);
   } else spo2Tube.visible = false;
 }
 function rebuildTubes() {
@@ -3295,10 +3319,11 @@ function rebuildTubes() {
     else setTube(jpTube, [...head, Aout.clone().lerp(top, 0.5).add(V(0, 0.05, 0)), topLead, top]);
   }
   const cp = new THREE.Vector3(); cuff.getWorldPosition(cp);
-  const port = monPort.getWorldPosition(new THREE.Vector3());
+  placeMonPlugs();
+  const port = monPortAt('nibp', 0.03), portLead = monPortAt('nibp', 0.09).add(V(0, -0.015, 0));   // 맨 위 검정 NIBP 포트에 금속 커넥터로 연결
   const hgAt = (x, y, z) => headGroup.localToWorld(V(x, y - HINGE.y - BED_LIFT, z - HINGE.z));          // 평평할 때의 월드 좌표 → 침상 머리와 함께 움직이는 점
-  const cuffL = [cp, hgAt(0.41, 0.95, -1.18), V(0.48, 1.165, -1.2), V(0.56, 1.1, -1.24), V(0.64, 0.98, -1.34), V(0.78, 0.95, -1.5), port];   // Lt. 침상 난간(윗면 y≈1.08) 위로 넘어 바깥으로 내려감
-  const cuffR = [cp, hgAt(-0.39, 0.775, -1.1), hgAt(-0.37, 0.768, -1.5), hgAt(-0.3, 0.766, -1.74), hgAt(0, 0.766, -1.78), hgAt(0.3, 0.766, -1.76), hgAt(0.46, 0.775, -1.72), V(0.7, 1.0, -1.7), port];   // 매트리스 위에 딱 붙어 베개 뒤(머리맡)를 지나 모니터로 (침상 머리를 올려도 따라 올라감)
+  const cuffL = [cp, hgAt(0.41, 0.95, -1.18), V(0.48, 1.165, -1.2), V(0.56, 1.1, -1.24), V(0.64, 0.98, -1.34), V(0.72, 1.02, -1.5), portLead, port];   // Lt. 침상 난간(윗면 y≈1.08) 위로 넘어 바깥으로 내려감
+  const cuffR = [cp, hgAt(-0.39, 0.775, -1.1), hgAt(-0.37, 0.768, -1.5), hgAt(-0.3, 0.766, -1.74), hgAt(0, 0.766, -1.78), hgAt(0.3, 0.766, -1.76), hgAt(0.46, 0.775, -1.72), V(0.7, 1.0, -1.7), portLead, port];   // 매트리스 위에 딱 붙어 베개 뒤(머리맡)를 지나 모니터로 (침상 머리를 올려도 따라 올라감)
   // 커프를 옮기는 동안(E6)에는 호스도 커프와 함께 Lt. 경로 → Rt. 경로로 서서히 바뀜 (호스가 먼저 가 있고 커프가 뒤따르지 않게)
   {
     const sw = cuff.userData.swapW !== undefined ? cuff.userData.swapW : (cuff.userData.side === 'R' ? 1 : 0);
@@ -4579,12 +4604,9 @@ function buildMonBasket() {
   // 바구니(스탠드 기준 좌표): x −0.10~0.165, z −0.17~0.06, 바닥 y≈0.797, 기둥은 (0.02, 0) 반지름 약 2.7 cm → 기둥 앞쪽 빈 공간을 씀
   const BX = 0.035, BY = 0.797, BZ = -0.1;                    // 케이블 감은 고리 가운데
   const pw = monitorGroup.worldToLocal(monPort.getWorldPosition(new THREE.Vector3()));
-  const port = pw.clone().add(V(0, 0.022, 0.02));             // SpO₂ 포트 바로 위 심전도 포트
-  // 케이블 끝 커넥터 (포트에 꽂힌 회색 플러그)
-  const plug = add(bk, CYL(0.009, 0.03, 12), mat(0x7d858b, { roughness:0.45 }), port.x - 0.012, port.y, port.z);
-  plug.rotation.z = Math.PI / 2;
+  const port = pw.clone().add(MON_PORT_OFS.ecg);              // 초록 ECG 포트 (플러그는 placeMonPlugs에서)
   // 케이블 경로: 포트 → 옆으로 늘어져 내려옴 → 바구니 테두리 넘어 → 바닥에 2바퀴 반 둥글게 감김 → 분기점(요크)
-  const pts = [V(port.x - 0.025, port.y, port.z), V(port.x - 0.05, port.y - 0.05, port.z + 0.01), V(-0.12, 0.96, -0.13), V(-0.095, 0.905, -0.125), V(-0.06, 0.845, -0.11)];
+  const pts = [V(port.x - 0.058, port.y, port.z), V(port.x - 0.085, port.y - 0.04, port.z + 0.01), V(-0.12, 0.96, -0.13), V(-0.095, 0.905, -0.125), V(-0.06, 0.845, -0.11)];
   const RX = 0.06, RZ = 0.05, TURN = 2.4;
   for (let i = 1; i <= 44; i++) {
     const t = i / 44, a = Math.PI + t * TURN * Math.PI * 2, k = 1 - t * 0.25;
