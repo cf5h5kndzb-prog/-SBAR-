@@ -2110,15 +2110,16 @@ const SAN_H = 0.30, SAN_ROT = 0;   // 소독제 모델 높이(m)·방향
     c.fillStyle = '#5f6b72'; c.font = `bold 24px ${FONT}`; c.fillText('Alcohol Hand Rub', w / 2, 164); c.fillText('500 mL', w / 2, 198);
   });
   const oldBottle = [];
-  const bodyM = new THREE.MeshStandardMaterial({ color:0xeef3f3, roughness:0.3, transparent:true, opacity:0.96 });
-  oldBottle.push(add(g, new THREE.CylinderGeometry(0.033, 0.033, 0.2, 28), bodyM, 0, 0.035 - 0.01, 0));          // 병 몸통 (받침 위에서 링 높이까지)
+  const bodyM = new THREE.MeshStandardMaterial({ color:0xdfe4e5, roughness:0.35, transparent:true, opacity:0.97 });
+  // 병 몸통: 둥근 어깨가 있는 회전체 (3D 모델 파일 없이 도형 + 라벨 텍스처로 만듦)
+  oldBottle.push(add(g, new THREE.LatheGeometry([[0.0,-0.075],[0.029,-0.075],[0.0325,-0.07],[0.033,-0.06],[0.033,0.085],[0.0315,0.105],[0.026,0.119],[0.0175,0.127],[0.0155,0.131],[0.0,0.131]].map(([r, y]) => new THREE.Vector2(r, y)), 32), bodyM, 0, 0, 0));
   const lb = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.0335, 0.1, 28, 1, true, -Math.PI / 2 - 0.9, 1.8), new THREE.MeshStandardMaterial({ map:lab, roughness:0.45, side:THREE.DoubleSide }));
   lb.position.set(0, 0.0, 0); lb.rotation.y = Math.PI; g.add(lb); oldBottle.push(lb);
   oldBottle.push(add(g, CYL(0.015, 0.02, 16), mat(0xdfe6e8, { roughness:0.4 }), 0, 0.145, 0));                    // 목
   oldBottle.push(add(g, CYL(0.007, 0.05, 10), mat(0xf4f6f6, { roughness:0.4 }), 0, 0.18, 0));                     // 펌프 대
   oldBottle.push(add(g, B(0.05, 0.016, 0.02), mat(0xf4f6f6, { roughness:0.4 }), 0.015, 0.21, 0));                 // 펌프 머리
   oldBottle.push(add(g, B(0.03, 0.006, 0.012), mat(0xf4f6f6, { roughness:0.4 }), 0.045, 0.21, 0));                // 분사구
-  // 사용자가 올린 3D 소독제 모델(sanitizer.glb)로 병·펌프를 교체 (거치대 철제 고정판·받침은 그대로)
+  // 병·펌프는 도형 + 라벨 텍스처 (예전에는 sanitizer.glb 2MB 모델이었으나 늦게 떠서 제거)
   // 개봉(희석)일 · 유효일 스티커 (실제 병동처럼 라벨 위에 붙임, 날짜는 유효)
   const dateTex = canvasTex(300, 220, (c, w, h) => {
     c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, w, h);
@@ -2133,17 +2134,6 @@ const SAN_H = 0.30, SAN_ROT = 0;   // 소독제 모델 높이(m)·방향
   const dateMat = new THREE.MeshStandardMaterial({ map:dateTex, roughness:0.5, polygonOffset:true, polygonOffsetFactor:-2 });
   const sticker = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.034), dateMat);
   sticker.position.set(0, -0.008, 0.0345); g.add(sticker);   // 병 라벨의 '손소독제' 글씨 바로 아래
-  lateLoad('sanitizer.glb', sc => {
-    const m = fitModel(sc, SAN_H);
-    m.position.set(0, -0.078, 0); m.rotation.y = SAN_ROT;
-    g.add(m);
-    for (const o of oldBottle) o.visible = false;
-    // 스티커를 모델 앞면(+z) 표면에 붙임: 앞에서 레이캐스트로 표면 위치를 찾음
-    g.updateMatrixWorld(true);
-    const from = g.localToWorld(V(0, -0.008, 0.2)), dir = g.localToWorld(V(0, -0.008, 0)).sub(from).normalize();
-    const h = new THREE.Raycaster(from, dir, 0, 0.4).intersectObject(m, true)[0];
-    if (h) { const p = g.worldToLocal(h.point.clone()); sticker.position.z = p.z + 0.0015; }
-  });
   g.userData.action = () => handHygiene('침대 발치 손소독제');
   tag(g, '손소독제 (침대 발치 거치)', () => '펌프식 · 풋보드에 고정');
 }
@@ -4418,6 +4408,16 @@ function turnToward(cur, tgt, maxStep) {
   return cur + Math.max(-maxStep, Math.min(maxStep, d));
 }
 let guardianPoint = 0;          // >0 이면 PCA 쪽을 보고 가리키는 중 (초)
+let guardianModelReady = false;   // 모델이 들어오면 true
+// 보호자는 걸어 들어오지 않고 처음부터 침대 옆(걷는 길의 끝점)에 서 있음 (걷기 애니메이션·모델 용량 제거)
+function placeGuardian() {
+  const h = gpAt(1);
+  guardianWalk = 1; guardianPoint = 0; gState.dist = GP_LEN; gState.settle = 0; gState.manual = false; gState.walkW = 0; gState.near = 0; gState.moving = false;
+  gState.yaw = yawTo(h.x, h.y, 0.3, -0.6);
+  guardian.position.set(h.x, 0, h.y); guardian.rotation.set(0, gState.yaw, 0);
+  guardian.visible = guardianModelReady;
+}
+placeGuardian();
 
 /* ---------- 3D 소품 모델 (카트 · JP bulb · 보호자) ----------
    각 모델은 높이가 1.9 단위로 맞춰져 있어 실제 크기로 줄여 배치한다. 불러오지 못하면 기존 도형을 쓴다. */
@@ -4905,13 +4905,13 @@ loadModel('jp_compressed.glb', sc => {
   jpReady();
 });
 
-// 보호자(남편): Mixamo 리깅 모델(guardian_walk.glb, 'Walking' 걷기 + 'Step_to_Sit_Transition' 첫 장면을 서 있기 자세로 사용)
-// 문에서 걸어 들어와 침대 옆에 선다. 불러오기 실패 시 예전 정지 모델(guardian.glb)
+// 보호자(남편): 서 있는 자세로 굳힌 모델(guardian_stand.glb, Mixamo 모델 guardian_walk.glb의 'Step_to_Sit_Transition' 첫 장면). 걷기 애니메이션은 쓰지 않음. 불러오기 실패 시 예전 정지 모델(guardian.glb)
 const GW = { mixer:null, walk:null, idle:null, speed:1.42 };   // speed: Walking 애니 1배속의 실제 걸음 속도(m/s, 발 디딤 측정값)
 function useGuardianModel(root, animated) {
   for (const o of [...guardian.children]) if (o !== bubble) o.removeFromParent();
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   guardian.add(root);
+  guardianModelReady = true; guardian.visible = true;       // 보호자는 처음부터 침대 옆에 서 있음
   if (!animated) return;
   GW.bones = {};
   root.traverse(o => { if (o.isBone) { const m = /(Spine2|Spine1|Spine|Neck|Head)$/.exec(o.name); if (m && !GW.bones[m[1]]) GW.bones[m[1]] = o; } });
@@ -4922,24 +4922,18 @@ function useGuardianModel(root, animated) {
   GW.walk.play(); GW.walk.setEffectiveWeight(0);
   GW.mixer.update(0);
 }
-gltfLoader.load('guardian_walk.glb', gltf => {
+gltfLoader.load('guardian_stand.glb', gltf => {
   try {
     const root = gltf.scene;
-    const walk = gltf.animations.find(a => a.name === 'Walking');
-    const idle = gltf.animations.find(a => a.name === 'Step_to_Sit_Transition');
-    if (!walk || !idle) throw new Error('애니메이션 없음');
-    // 키 1.72 m: 선 자세로 맞춘 뒤 실제 피부 위치 기준으로 높이를 잼
-    const mx = new THREE.AnimationMixer(root); mx.clipAction(idle).play(); mx.setTime(0);
+    // 키 1.72 m (서 있는 자세로 이미 굳혀 둔 모델): 실제 피부 위치 기준으로 높이를 잼
     root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(root, true);
     const k = 1.72 / (box.max.y - box.min.y);
-    mx.stopAllAction(); mx.uncacheRoot(root);
     root.scale.setScalar(k);
     root.position.y = -box.min.y * k;
-    GW.speed *= k;
-    useGuardianModel(root, { walk, idle });
-  } catch (e) { console.warn('guardian_walk.glb 적용 실패', e); loadOldGuardian(); }
-}, undefined, e => { console.warn('guardian_walk.glb 불러오기 실패', e); loadOldGuardian(); });
+    useGuardianModel(root, null);
+  } catch (e) { console.warn('guardian_stand.glb 적용 실패', e); loadOldGuardian(); }
+}, undefined, e => { console.warn('guardian_stand.glb 불러오기 실패', e); loadOldGuardian(); });
 function loadOldGuardian() { loadModel('guardian.glb', sc => useGuardianModel(fitModel(sc, 1.72), null)); }
 
 /* ============================================================
@@ -5517,7 +5511,7 @@ function escapeHtml(s) { return String(s).replace(/[&<>]/g, c => ({ '&':'&amp;',
    시나리오 진행 (시간 앵커)
    ============================================================ */
 const EVENTS = [
-  { t:Math.max(60, 120 - Math.ceil(GP_LEN / G_WALK_V + 0.5)), run:evGuardian },   // 걸어와서 침대 옆에 서는 때가 2분 즈음 → 그만큼 일찍 들어옴 (대사는 그 2초 뒤)
+  { t:122, run:evGuardian },   // 보호자는 처음부터 침대 옆에 서 있고, 2분 즈음 첫 질문을 함
   { t:180, run:evPain },
   { t:190, run:evGuardianAsk },
   { t:220, run:evPainRepeat },
@@ -5626,15 +5620,9 @@ function guardianSay(text, ttl = 9, delay = 0) {
 }
 let guardianSayPending = null;
 function evGuardian() {
-  guardian.visible = true; guardianWalk = 0; gState.dist = 0; gState.settle = 0; gState.manual = false; gState.walkW = 0; gState.near = 0; gState.moving = false; curtainSt.target = 0;   // 커튼이 쳐져 있으면 걷음
-  { const p = gpAt(0), q = gpAt(0.05); gState.yaw = yawTo(p.x, p.y, q.x, q.y); guardian.position.set(p.x, 0, p.y); guardian.rotation.set(0, gState.yaw, 0); }
-  if (GW.mixer) { GW.walk.stopFading(); GW.idle.stopFading(); GW.walk.reset().play(); GW.walk.setEffectiveWeight(1); GW.idle.setEffectiveWeight(0); }
-  toast('🚪 보호자가 병실에 들어왔습니다.', 'alert', 4200);
-  if (state.found.has('E5')) {                           // 보호자 등장 전에 PCA 오류를 이미 찾았으면 대사 없음
-    feed('보호자 방문', 'alert');
-    return;
-  }
-  guardianSayPending = { text:GUARDIAN_ASK, t:0 };        // 침대 옆에 선 뒤 2초 후에 말함 (메인 루프에서 셈)
+  guardian.visible = true;                                 // (모델을 못 불러왔어도 기본 도형으로 보이게)
+  if (state.found.has('E5')) return;                       // 보호자가 말하기 전에 PCA 오류를 이미 찾았으면 대사 없음
+  guardianSayPending = { text:GUARDIAN_ASK, t:2 };         // 이미 곁에 서 있으므로 바로 질문
 }
 // 반복 질문: PCA 오류가 아직 그대로면 1분마다 다시 물음 (3분 10초 · 4분 10초)
 function evGuardianAsk() {
@@ -5775,7 +5763,7 @@ function start() {
   state.practice = document.querySelector('input[name=mode]:checked').value === 'free';
   Object.assign(state, { phase:'running', t:0, misses:0, hints:0, fallRisk:false, fallRiskFixed:false, severeOn:false, painUnrest:false, bleedHold:null });
   state.found.clear(); state.wrong.clear(); state.allResolved = false; state.rptNudgeAt = 0; closeJudge(); resetSbar(); state.done.clear(); state.log.length = 0;
-  guardian.visible = false; guardianWalk = -1; guardianPoint = 0; bubble.visible = false; bubbleTTL = 0;   // 다시 시작하면 보호자는 아직 안 옴
+  placeGuardian(); bubble.visible = false; bubbleTTL = 0;   // 다시 시작해도 보호자는 처음부터 침대 옆에 서 있음
   doorSt.t = 0; doorSlide.userData.panel.position.z = 0; curtainSt.target = 0; guardianSayPending = null;
   $('feed').innerHTML = '';
   $('startOv').hidden = true; $('endOv').hidden = true;
