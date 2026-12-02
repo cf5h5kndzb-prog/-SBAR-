@@ -317,11 +317,13 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 
 /* ---------- 불러오기 관리: 3D 모델이 다 들어올 때까지 '시작하기'를 잠가 둠 (타이머가 로딩 중에 흐르지 않게) ---------- */
 const loadMgr = new THREE.LoadingManager();
-const afterLoad = [];            // 모델이 다 들어온 뒤에 할 일 (음성 파일 미리 받기 등)
+const afterLoad = [];
+let loadDone = false;           // '시작하기' 버튼이 켜졌는지 (그 뒤에 받는 모델용)
+const whenLoaded = fn => { if (loadDone) fn(); else afterLoad.push(fn); };            // 모델이 다 들어온 뒤에 할 일 (음성 파일 미리 받기 등)
 {
   const btn = document.getElementById('startBtn');
   let done = false;
-  const ready = () => { if (done) return; done = true; btn.disabled = false; btn.textContent = '시작하기'; for (const fn of afterLoad) { try { fn(); } catch (e) { console.warn(e); } } };
+  const ready = () => { if (done) return; done = true; loadDone = true; btn.disabled = false; btn.textContent = '시작하기'; for (const fn of afterLoad) { try { fn(); } catch (e) { console.warn(e); } } };
   btn.disabled = true; btn.textContent = '불러오는 중… 0%';
   loadMgr.onProgress = (u, n, t) => { if (!done) btn.textContent = '불러오는 중… ' + Math.round(n / Math.max(1, t) * 100) + '%'; };
   loadMgr.onLoad = ready;
@@ -4397,8 +4399,10 @@ const gltfLoader = new GLTFLoader(loadMgr).setDRACOLoader(new DRACOLoader().setD
   gltfLoader.load(PATIENT_URL,
     gltf => {
       try { setupPatient(gltf); } catch (e) { gltf.scene.removeFromParent(); patientRig = null; console.warn('환자 모델 적용 실패 → 기본 도형 사용', e); return; }
-      gltfLoader.load(PATIENT_LIFT_URL, g2 => { try { setupPatientLift(g2); } catch (e) { console.warn('상의 걷은 환자 모델 적용 실패 → 기존 환의 자락 사용', e); } },
-        undefined, e => console.warn('patient_lift.glb 불러오기 실패 → 기존 환의 자락 사용', e));
+      // 상의 걷은 환자는 E2 교정 때만 쓰므로, 처음 로딩을 늘리지 않게 '시작하기' 버튼이 켜진 뒤에 받음
+      // (받기 전에 E2를 교정하면 기존 환의 자락으로 보여 줌)
+      whenLoaded(() => gltfLoader.load(PATIENT_LIFT_URL, g2 => { try { setupPatientLift(g2); } catch (e) { console.warn('상의 걷은 환자 모델 적용 실패 → 기존 환의 자락 사용', e); } },
+        undefined, e => console.warn('patient_lift.glb 불러오기 실패 → 기존 환의 자락 사용', e)));
     },
     undefined,
     e => console.warn('patient.glb 불러오기 실패 → 기본 도형 사용', e));
@@ -4800,6 +4804,18 @@ loadModel('drain_cup.glb', sc => {
   drainCup = g;
   placeDrainCup();
 });
+// 체온계·전화기: 카트를 다 받을 때까지 기다리지 않고 카트와 동시에 받기 시작 (놓는 위치는 카트가 온 뒤 계산)
+function prefetchModel(url) {
+  return new Promise(res => gltfLoader.load(url, g => res(g.scene), undefined, e => { console.warn(url + ' 불러오기 실패 → 기본 도형 사용', e); res(null); }));
+}
+function usePrefetched(p, url, fn) {
+  p.then(sc => {
+    if (!sc) return;
+    try { sc.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m && m[k]) m[k].anisotropy = renderer.capabilities.getMaxAnisotropy(); }); } catch (e) {}
+    try { fn(sc); } catch (e) { console.warn(url + ' 적용 실패', e); }
+  });
+}
+const thermoP = prefetchModel('thermometer.glb'), phoneP = prefetchModel('phone.glb');
 loadModel('cart.glb', sc => {
   const g = fitModel(sc, 1.4);                     // IV 걸이 포함 높이 (윗판 약 1 m)
   g.position.set(-1.75, 0, 0.75);                  // 오른쪽 다리 쪽, 침대에서 조금 떨어지게 (JP·난간이 가리지 않게)
@@ -4817,7 +4833,7 @@ loadModel('cart.glb', sc => {
   // 트레이 안 주황 상자(카트 모델에 포함)가 알콜솜: 클릭 범위만 덧붙임
   hitSphere(world, CX + 0.125, TRAY_Y + 0.04, CZ + 0.22, 0.06, '알콜솜', null, () => '알콜솜 통');
   // 고막 체온계: 트레이 안에 눕혀 둠. 클릭하면 현재 체온 (감점 없음)
-  loadModel('thermometer.glb', ts => {
+  usePrefetched(thermoP, 'thermometer.glb', ts => {
     const t = fitModel(ts, 0.13);
     t.rotation.set(-Math.PI / 2, 0, 0);            // 트레이 안에 길게 눕힘 (화면 위로)
     const x = CX + 0.03, z = CZ + 0.235;
@@ -4865,7 +4881,7 @@ loadModel('cart.glb', sc => {
     placeDrainCup();
   }
   // 병동 전화기: SBAR 보고용. 출혈 악화 시점부터 깜빡이고, 누르면 멈춤 (감점 없음)
-  loadModel('phone.glb', ps => {
+  usePrefetched(phoneP, 'phone.glb', ps => {
     const ph = fitModel(ps, 0.19);
     ph.rotation.y = Math.PI / 2;                   // 화면이 침대 쪽으로
     const x = CX - 0.12, z = CZ - 0.27;              // 손소독제와 같은 줄
