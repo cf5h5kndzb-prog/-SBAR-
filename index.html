@@ -179,7 +179,8 @@
 <script type="importmap">
 { "imports": {
     "three": "./lib/three/build/three.module.js",
-    "three/addons/": "./lib/three/examples/jsm/"
+    "three/addons/": "./lib/three/examples/jsm/",
+    "three-mesh-bvh": "./lib/three-mesh-bvh/index.module.js"
 } }
 </script>
 </head>
@@ -314,6 +315,65 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';   // 광선 검사 가속 (MIT, lib/three-mesh-bvh)
+
+/* ---------- 빠른 광선 검사 (로딩 시간 단축) ----------
+   환자·보호자처럼 뼈대가 있는 모델(SkinnedMesh)은 기본 방식이 광선 1개마다 모든 삼각형의 꼭짓점을 뼈 자세로 다시 계산해 매우 느림
+   (로딩 중 커프·밴드·IV 위치를 맞추느라 광선을 수천 개 쏨). 뼈 자세가 바뀔 때만 꼭짓점 위치를 한 번 계산해 두고, 광선은 그 고정 사본에 쏨.
+   결과(맞은 점·거리·면·uv)는 기존과 같고, 맞은 물체도 원래 모델로 돌려줌 */
+{
+  const cache = new WeakMap();
+  const proxy = new THREE.Mesh();
+  const v = new THREE.Vector3();
+  THREE.SkinnedMesh.prototype.raycast = function (raycaster, intersects) {
+    if (this.material === undefined) return;
+    const bones = this.skeleton.bones, n = bones.length * 16 + 16;
+    let c = cache.get(this);
+    if (!c || c.geo.userData.src !== this.geometry) {
+      const src = this.geometry, geo = new THREE.BufferGeometry();
+      geo.setIndex(src.index ? src.index.clone() : null);   // BVH가 인덱스 순서를 바꾸므로 원본과 분리
+      if (src.attributes.uv) geo.setAttribute('uv', src.attributes.uv);
+      for (const g of src.groups) geo.addGroup(g.start, g.count, g.materialIndex);
+      geo.setDrawRange(src.drawRange.start, src.drawRange.count);
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(src.attributes.position.count * 3), 3));
+      geo.userData.src = src;
+      c = { geo, sig: new Float64Array(n), fresh: false };
+      cache.set(this, c);
+    }
+    // 뼈 자세(+ bind 행렬)가 지난번과 같은지 비교, 다르면 꼭짓점 다시 계산
+    let same = c.fresh;
+    const sig = c.sig;
+    for (let b = 0, k = 0; b < bones.length; b++) {
+      const e = bones[b].matrixWorld.elements;
+      for (let i = 0; i < 16; i++, k++) if (sig[k] !== e[i]) { same = false; sig[k] = e[i]; }
+    }
+    const be = this.bindMatrixInverse.elements;
+    for (let i = 0, k = n - 16; i < 16; i++, k++) if (sig[k] !== be[i]) { same = false; sig[k] = be[i]; }
+    if (!same) {
+      const pa = c.geo.attributes.position, arr = pa.array;
+      for (let i = 0; i < pa.count; i++) { this.getVertexPosition(i, v); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; }
+      pa.needsUpdate = true;
+      c.geo.boundingSphere = null; c.geo.boundingBox = null;
+      if (c.geo.boundsTree) c.geo.boundsTree.refit(); else c.geo.boundsTree = new MeshBVH(c.geo);   // 삼각형 공간 색인: 광선 근처 삼각형만 검사
+      c.fresh = true;
+    }
+    proxy.geometry = c.geo; proxy.material = this.material;
+    proxy.matrixWorld.copy(this.matrixWorld);
+    const start = intersects.length;
+    acceleratedRaycast.call(proxy, raycaster, intersects);
+    for (let i = start; i < intersects.length; i++) intersects[i].object = this;
+  };
+  // 불러온 정적 모델(침대·모니터·카트 등, 모양이 바뀌지 않음)도 처음 광선을 쏠 때 공간 색인을 만들어 둠 → 위치 맞추기·마우스 선택이 빨라짐
+  const meshRaycast = THREE.Mesh.prototype.raycast;
+  THREE.Mesh.prototype.raycast = function (raycaster, intersects) {
+    const g = this.geometry;
+    if (g && g.userData.bvhOK) {
+      if (!g.boundsTree) { try { g.boundsTree = new MeshBVH(g); } catch (e) { g.userData.bvhOK = false; } }
+      if (g.boundsTree) return acceleratedRaycast.call(this, raycaster, intersects);
+    }
+    return meshRaycast.call(this, raycaster, intersects);
+  };
+}
 
 /* ---------- 불러오기 관리: 3D 모델이 다 들어올 때까지 '시작하기'를 잠가 둠 (타이머가 로딩 중에 흐르지 않게) ---------- */
 const loadMgr = new THREE.LoadingManager();
@@ -4407,7 +4467,7 @@ function fitModel(scene, height) {
   return g;
 }
 function loadModel(url, fn) {
-  gltfLoader.load(url, gltf => { try { gltf.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m && m[k]) m[k].anisotropy = renderer.capabilities.getMaxAnisotropy(); }); } catch (e) {} try { fn(gltf.scene); } catch (e) { console.warn(url + ' 적용 실패', e); } },
+  gltfLoader.load(url, gltf => { try { gltf.scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.geometry && !o.geometry.morphAttributes.position && o.geometry.attributes.position.count > 1500) o.geometry.userData.bvhOK = true; }); } catch (e) {} try { gltf.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m && m[k]) m[k].anisotropy = renderer.capabilities.getMaxAnisotropy(); }); } catch (e) {} try { fn(gltf.scene); } catch (e) { console.warn(url + ' 적용 실패', e); } },
     undefined, e => console.warn(url + ' 불러오기 실패 → 기본 도형 사용', e));
 }
 
