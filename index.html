@@ -65,6 +65,37 @@
   .sbar b{color:var(--brand)}
   .opts{display:grid;gap:8px;margin:14px 0;padding:12px;background:#f4f7f9;border-radius:10px;font-size:14px}
   .opts label{display:flex;gap:8px;align-items:center}
+  .modal.sm h2{font-size:22px}
+  .lead{margin:0 0 12px;color:var(--muted);font-size:14px}
+  .pt{display:flex;gap:10px;align-items:stretch;margin-bottom:8px}
+  .pt-id{background:var(--brand);color:#fff;border-radius:10px;padding:8px 14px;display:flex;flex-direction:column;justify-content:center;min-width:96px}
+  .pt-id b{font-size:20px}.pt-id span{font-size:13px;opacity:.85}
+  .pt-op{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:16px;display:flex;flex-direction:column;justify-content:center}
+  .pt-op b{color:var(--brand)}.pt-op small{color:var(--muted);font-size:13px}
+  .sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .sb{position:relative;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#f8fafb}
+  .sb h4{margin:0 0 4px;font-size:13px;color:var(--muted);font-weight:600}
+  .sb i,.req i{font-style:normal;font-weight:800;color:var(--brand);font-size:12px;position:absolute;right:8px;top:6px;opacity:.6}
+  .sb ul{margin:0;padding:0;list-style:none;font-size:14px;line-height:1.55}
+  .sb li small{display:block;font-size:11.5px;color:var(--muted);line-height:1.3}
+  .sb.warn{border-color:#f0b3b3;background:#fff5f5}
+  .sb.warn h4,.sb.warn i{color:var(--danger);opacity:1}
+  .sb.warn b{color:var(--danger)}
+  .req{position:relative;margin-top:8px;border:1px dashed var(--line);border-radius:10px;padding:7px 12px;font-size:14px}
+  .req i{position:static;margin-right:8px;opacity:1}
+  .mission{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+  .mission div{border-radius:10px;background:#eef6f8;padding:8px;text-align:center}
+  .mission b{display:block;font-size:18px;color:var(--brand)}
+  .mission small{font-size:12px;color:var(--muted)}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .modes label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;font-size:14px}
+  .modes label:has(input:checked){border-color:var(--brand);background:#eef6f8}
+  .modes small{display:block;color:var(--muted);font-size:12px}
+  .modes input{margin-top:3px}
+  details.howto{margin-top:10px;font-size:13px;color:#5d6d77}
+  details.howto summary{cursor:pointer}
+  details.howto ul{margin:6px 0 0;padding-left:18px}
+  @media (max-width:640px){.sgrid{grid-template-columns:1fr 1fr}.modes{grid-template-columns:1fr}.mission b{font-size:15px}}
   .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   .score{font-size:40px;font-weight:800;color:var(--brand);margin:2px 0}
   .res{border-left:4px solid var(--ok);padding:6px 10px;margin:8px 0;background:#f7fbf9;border-radius:4px;font-size:14px}
@@ -203,25 +234,42 @@
 </div>
 
 <div class="overlay" id="startOv">
-  <div class="modal">
+  <div class="modal sm">
     <h2>Room of Error · 복강경 담낭절제술 후 환자</h2>
-    <p>당신은 병동 간호사입니다. 인계를 받고 병실에 들어왔습니다. 제한시간 <b>10분</b> 안에 환자의 안전을 위협하는 <b>오류 8개</b>를 찾아 클릭하세요.
-       시간이 지나면 환자 상태가 변하므로(보호자 방문, 통증 상승, 출혈 악화) 서둘러 확인해야 합니다.</p>
-    <div class="sbar">
-      <b>S</b> 나예민(60세 여), 복강경 담낭절제술 당일. 병실 입실 후 활력징후 안정.<br>
-      <b>B</b> 담낭결석, 전신마취 수술. 우상복부 JP 1개, Rt. 손목 IV, PCA 사용. 수술 후 HOB 30° 유지, NPO 유지 중. Lt. 유방절제술(액와 림프절 절제) 과거력으로 Lt. arm save. 알레르기 없음.<br>
-      <b>A</b> 통증 NRS 4, 낙상 고위험.<br>
-      <b>R</b> 병실을 둘러보며 안전을 확인하고, 이상이 있으면 바로 조치·보고.
+    <p class="lead">인계를 받고 병실에 들어왔습니다. 환자 안전을 위협하는 오류를 찾으세요.</p>
+
+    <div class="pt">
+      <div class="pt-id"><b>나예민</b><span>F / 60</span></div>
+      <div class="pt-op"><span>복강경 담낭절제술 <b>당일</b></span><small>담낭결석 · 전신마취</small></div>
     </div>
-    <div class="opts">
-      <label><input type="radio" name="mode" value="timed" checked> 평가 모드 (10분, 시간에 따라 환자 상태 변화)</label>
-      <label><input type="radio" name="mode" value="free"> 연습 모드 (시간 제한·상태 변화 없음)</label>
+
+    <div class="sgrid">
+      <div class="sb"><h4>상황</h4><ul><li>입실 후 활력징후 안정</li><li>통증 NRS 4</li></ul></div>
+      <div class="sb"><h4>라인 · 배액</h4><ul><li>Rt. 손목 IV</li><li>PCA 사용 중</li><li>우상복부 JP 1개</li></ul></div>
+      <div class="sb"><h4>처방</h4><ul><li>HOB 30° 유지</li><li>NPO 유지</li><li>알레르기 없음</li></ul></div>
+      <div class="sb warn"><h4>⚠ 주의</h4><ul><li><b>Lt. arm save</b><small>Lt. 유방절제술 · 액와 림프절 절제</small></li><li><b>낙상 고위험</b></li></ul></div>
     </div>
-    <p style="font-size:13px;color:#5d6d77;margin:0">
-      PC: 마우스로 장면을 돌려 보고 의심 가는 물체를 클릭한 뒤 <b>판단 근거</b>를 고르세요 · VR: 화면 오른쪽 아래 <b>ENTER VR</b> 버튼 후 컨트롤러 트리거로 선택.<br>
-      활력징후는 <b>모니터</b>에서, 호흡수와 통증 점수는 <b>환자를 관찰</b>해서(환자에게 마우스를 올려) 확인하세요.<br>
-      오답 클릭·틀린 근거 선택은 −2점, 힌트는 −3점입니다.
-    </p>
+    <div class="req"><i>할 일</i>병실을 둘러보며 안전을 확인하고, 이상이 있으면 바로 조치·보고</div>
+
+    <div class="mission">
+      <div><b>10분</b><small>제한시간</small></div>
+      <div><b>오류 8개</b><small>클릭 → 판단 근거 선택</small></div>
+      <div><b>−2 / −3</b><small>오답·틀린 근거 / 힌트</small></div>
+    </div>
+
+    <div class="modes">
+      <label><input type="radio" name="mode" value="timed" checked><span><b>평가 모드</b><small>10분 · 시간에 따라 환자 상태 변화</small></span></label>
+      <label><input type="radio" name="mode" value="free"><span><b>연습 모드</b><small>시간 제한·상태 변화 없음</small></span></label>
+    </div>
+
+    <details class="howto"><summary>조작 방법</summary>
+      <ul>
+        <li>PC: 마우스로 장면을 돌려 보고 의심 가는 물체를 클릭 → <b>판단 근거</b> 선택</li>
+        <li>VR: 오른쪽 아래 <b>ENTER VR</b> → 컨트롤러 트리거로 선택</li>
+        <li>활력징후는 <b>모니터</b>, 호흡수·통증은 <b>환자를 관찰</b>(마우스 올리기)</li>
+        <li>시간이 지나면 보호자 방문 · 통증 상승 · 출혈 악화가 일어납니다</li>
+      </ul>
+    </details>
     <div class="row"><button class="primary" id="startBtn">시작하기</button></div>
   </div>
 </div>
@@ -5667,12 +5715,11 @@ function evGuardianAsk() {
   if (!guardian.visible || state.found.has('E5')) return;
   guardianSay(GUARDIAN_ASK, 8);
 }
-// 5분까지 PCA 오류 미탐지: 보호자가 PCA 쪽을 보며 가리킴 + PCA에 힌트 동그라미 (구조 단서)
+// 5분까지 PCA 오류 미탐지: 보호자가 PCA 쪽을 보며 가리킴 (구조 단서). 힌트 동그라미는 띄우지 않음(힌트 과다 지적)
 function evGuardianPCA() {
   if (!guardian.visible || state.found.has('E5')) return;
   guardianPoint = 6;
   guardianSay(GUARDIAN_PCA, 9);
-  addHint('E5', 10);
 }
 // PCA(E5) 미교정이면 3분 이후 1분 간격(3:40부터, 보호자 대사와 30초 엇갈리게)으로 통증 호소를 반복
 // 보고서 4-4 '분기: 구조 단서(5분)' — 통증 지속(NRS 7), 불안 호소 지속. 원인(PCA)은 먼저 말하지 않음(3-7)
