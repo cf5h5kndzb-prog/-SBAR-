@@ -646,92 +646,9 @@ for (const z of [-1, 1]) {
   l.rotation.x = Math.PI / 2; l.position.set(0, 2.59, z); world.add(skip(l)); ceilLamps.push(l);
 }
 
-// ── 화장실 칸 (뒤쪽 오른쪽 모서리) ──
-// 문 열고 들어와 오른쪽(뒷벽 쪽)에 있음. 문은 입구 쪽(+z)을 향하고, 침대 쪽(-x) 면은 민벽이라 침대에서는 화장실이 보이지 않음 (냉장고·보관장을 이 벽에 붙임)
-const BATH = { xw:1.95, zf:-0.25, t:0.1 };           // xw: 병실 쪽 벽면 x, zf: 입구 쪽 벽 가운데 z
-const BATH_DOOR = { x0:2.1, x1:2.9, h:2.1 };        // 화장실 문 틈 (폭 0.8)
-const BATH_ZB = BATH.zf - BATH.t / 2;                // 화장실 안쪽 면(입구 쪽 벽의 안쪽) z
-const bathZ0 = BACK_Z, bathZ1 = BATH_ZB;             // 화장실 안쪽 z 범위
-{
-  const tileMat = (w, h, base = '#eef1f2') => {
-    const t = canvasTex(256, 256, (c, ww, hh) => {
-      c.fillStyle = base; c.fillRect(0, 0, ww, hh);
-      c.strokeStyle = '#c3cacf'; c.lineWidth = 3;
-      for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * ww / 4, 0); c.lineTo(i * ww / 4, hh); c.moveTo(0, i * hh / 4); c.lineTo(ww, i * hh / 4); c.stroke(); }
-    });
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 1.2, h / 1.2);
-    return new THREE.MeshStandardMaterial({ map:t, roughness:0.3 });
-  };
-  const box = (w, h, d, x, y, z, mats) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
-    m.position.set(x, y, z); m.receiveShadow = true; world.add(skip(m)); return m;
-  };
-  const Lz = bathZ1 - bathZ0;                          // 안쪽 깊이
-  // 왼쪽 벽 (침대를 보는 면 = 민벽, 안쪽 면 = 타일)
-  box(BATH.t, 2.6, Lz, BATH.xw + BATH.t / 2, 1.3, (bathZ0 + bathZ1) / 2, [tileMat(Lz, 2.6), wallMat, wallMat, wallMat, wallMat, wallMat]);
-  // 입구 쪽 벽: 문 틈 양옆 + 문 위
-  const fW = (x0, x1) => [wallMat, wallMat, wallMat, wallMat, wallMat, tileMat(x1 - x0, 2.6)];
-  box(BATH_DOOR.x0 - BATH.xw, 2.6, BATH.t, (BATH.xw + BATH_DOOR.x0) / 2, 1.3, BATH.zf, fW(BATH.xw, BATH_DOOR.x0));
-  box(3 - BATH_DOOR.x1, 2.6, BATH.t, (BATH_DOOR.x1 + 3) / 2, 1.3, BATH.zf, fW(BATH_DOOR.x1, 3));
-  box(BATH_DOOR.x1 - BATH_DOOR.x0, 2.6 - BATH_DOOR.h, BATH.t, (BATH_DOOR.x0 + BATH_DOOR.x1) / 2, (BATH_DOOR.h + 2.6) / 2, BATH.zf, fW(BATH_DOOR.x0, BATH_DOOR.x1));
-  // 안쪽 타일: 뒷벽·오른벽 덧댐 + 바닥
-  const mkPlane = (w, h, m, x, y, z, rx, ry) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.receiveShadow = true; world.add(skip(o)); return o; };
-  const bx0 = BATH.xw + BATH.t;                        // 안쪽 왼쪽 면 x
-  mkPlane(3 - bx0, 2.6, tileMat(3 - bx0, 2.6), (bx0 + 3) / 2, 1.3, BACK_Z + 0.004, 0, 0);
-  mkPlane(Lz, 2.6, tileMat(Lz, 2.6), 2.996, 1.3, (bathZ0 + bathZ1) / 2, 0, -Math.PI / 2);
-  mkPlane(3 - bx0, Lz, tileMat(3 - bx0, Lz, '#d9dcdc'), (bx0 + 3) / 2, 0.004, (bathZ0 + bathZ1) / 2, -Math.PI / 2, 0);
-  // 천장 등 + 안쪽 조명
-  const bl = mkPlane(0.5, 0.3, new THREE.MeshBasicMaterial({ color:0xffffff }), 2.52, 2.592, (bathZ0 + bathZ1) / 2, Math.PI / 2, 0);
-  const bathLight = new THREE.PointLight(0xfff1dc, 2.0, 4.5, 1.4);
-  bathLight.position.set(2.52, 2.3, (bathZ0 + bathZ1) / 2); world.add(bathLight);
-  window.__bath = { lamp:bl, light:bathLight };
-  // 변기 (뒷벽 쪽, 오른쪽 벽 가까이)
-  const white = new THREE.MeshStandardMaterial({ color:0xf7f8f8, roughness:0.2 });
-  const chrome = new THREE.MeshStandardMaterial({ color:0xcfd5d9, metalness:0.35, roughness:0.25 });
-  const tg = group(world, 2.55, 0, BACK_Z);
-  const bowl = add(tg, CYL(0.18, 0.40, 28), white, 0, 0.20, 0.42); bowl.scale.z = 1.35;
-  add(tg, B(0.40, 0.46, 0.18), white, 0, 0.62, 0.10);                                    // 물탱크
-  const seat = add(tg, CYL(0.19, 0.03, 28), mat(0xeceee9, { roughness:0.3 }), 0, 0.415, 0.42); seat.scale.z = 1.35;
-  add(tg, CYL(0.035, 0.012, 16), chrome, 0, 0.855, 0.10);                                // 물내림 버튼
-  tag(tg, '변기', () => '이동변기·화장실 이용 시 낙상 위험');
-  // 손잡이(안전바) 양쪽 벽
-  for (const [x, z0] of [[bx0 + 0.04, BACK_Z + 0.25], [2.955, BACK_Z + 0.25]]) {
-    const r = add(world, CYL(0.017, 0.7, 12), chrome, x, 0.8, z0 + 0.35); r.rotation.x = Math.PI / 2;
-    for (const dz of [0.05, 0.65]) add(world, B(0.025, 0.04, 0.03), chrome, x + (x < 2.5 ? -0.02 : 0.02), 0.8, z0 + dz);
-  }
-  // 비상호출 풀 코드 (빨강) + 화장지걸이 + 샤워기
-  add(world, B(0.1, 0.14, 0.03), mat(0xf4f4f0), 2.86, 1.2, BACK_Z + 0.015);
-  add(world, CYL(0.022, 0.012, 14), mat(0xd7261e), 2.86, 1.22, BACK_Z + 0.036).rotation.x = Math.PI / 2;
-  add(world, CYL(0.0035, 0.82, 6), mat(0xd7261e), 2.86, 0.77, BACK_Z + 0.04);
-  add(world, B(0.04, 0.05, 0.02), mat(0xd7261e), 2.86, 0.34, BACK_Z + 0.04);
-  add(world, B(0.14, 0.12, 0.1), white, 2.955 - 0.03, 0.72, BACK_Z + 0.62);             // 화장지 걸이
-  const sh = add(world, CYL(0.05, 0.015, 20), chrome, bx0 + 0.04, 1.95, BACK_Z + 1.1); sh.rotation.z = Math.PI / 2 - 0.5;
-  const shp = add(world, CYL(0.009, 0.3, 8), chrome, bx0 + 0.015, 2.1, BACK_Z + 1.1);
-  const dr = add(world, CYL(0.05, 0.006, 20), mat(0x6c757b, { metalness:0.4, roughness:0.4 }), 2.7, 0.008, BACK_Z + 1.2);   // 바닥 배수구
-  // 화장실 문 (경첩: 오른쪽 x 2.9, 안쪽(-z)으로 열림). 클릭하면 열고 닫음
-  const dg = group(world, BATH_DOOR.x1, 0, BATH.zf);
-  const dm = mat(0xece6d8, { roughness:0.5 });
-  const DW = BATH_DOOR.x1 - BATH_DOOR.x0 - 0.01;
-  add(dg, B(DW, BATH_DOOR.h - 0.03, 0.04), dm, -DW / 2 - 0.005, (BATH_DOOR.h - 0.03) / 2 + 0.015, 0);
-  add(dg, CYL(0.013, 0.16, 12), chrome, -DW + 0.06, 1.0, 0.05);                         // 손잡이(세로 바)
-  const sign = canvasTex(256, 128, (c, w, h) => {
-    c.fillStyle = '#2f6fa8'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.font = `bold 52px ${FONT}`; c.fillText('화장실', w / 2, 66);
-    c.font = `bold 28px ${FONT}`; c.fillText('Toilet', w / 2, 106);
-  });
-  const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13), new THREE.MeshStandardMaterial({ map:sign, roughness:0.5 }));
-  sm.position.set(-DW / 2 - 0.005, 1.65, 0.0215); dg.add(sm);
-  dg.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  tag(dg, '화장실 문', () => '클릭: 열기 / 닫기');
-  const bathDoor = { g:dg, t:0, target:0 };
-  dg.userData.action = () => { bathDoor.target = bathDoor.target ? 0 : 1; };
-  window.__bathDoor = bathDoor;
-  // 문 틀 + 문턱
-  add(world, B(0.1, BATH_DOOR.h, 0.03), mat(0xc7ccd0, { metalness:0.3, roughness:0.35 }), BATH_DOOR.x0 - 0.0, BATH_DOOR.h / 2, BATH.zf + 0.05);
-  add(world, B(BATH_DOOR.x1 - BATH_DOOR.x0, 0.012, 0.1), mat(0xb4b9bd, { roughness:0.4 }), (BATH_DOOR.x0 + BATH_DOOR.x1) / 2, 0.006, BATH.zf);
-}
+// (화장실 칸: 로딩 부담을 줄이려고 삭제. 그 자리(뒤쪽 오른쪽 모서리)에 환자 옷장을 둠)
 
-// 조명 스위치 (출입문 옆 벽, 2구): 병실 조명 / 화장실 조명. 장식만 (클릭해도 반응 없음, 불은 항상 켜짐)
+// 조명 스위치 (출입문 옆 벽): 병실 조명. 장식만 (클릭해도 반응 없음, 불은 항상 켜짐)
 const roomLight = { on:true };
 function setRoomLight(on) {
   roomLight.on = on;
@@ -740,13 +657,7 @@ function setRoomLight(on) {
   for (const r of switchRockers.room) { r.rotation.x = on ? -0.22 : 0.22; }
   switchLeds.room.material.color.set(on ? 0x34c759 : 0x3a3f43);
 }
-function setBathLight(on) {
-  window.__bath.light.intensity = on ? 2.0 : 0; window.__bath.lamp.material.color.set(on ? 0xffffff : 0x4a4a4a);
-  for (const r of switchRockers.bath) r.rotation.x = on ? -0.22 : 0.22;
-  switchLeds.bath.material.color.set(on ? 0x34c759 : 0x3a3f43);
-  window.__bath.on = on;
-}
-const switchRockers = { room:[], bath:[] }, switchLeds = {};
+const switchRockers = { room:[] }, switchLeds = {};
 function makeSwitch(x, y, z, rotY, scale, key, label, tip, fn) {   // 1구 스위치 (판 + 흔들이 + 상태 LED)
   const g = group(world, x, y, z);
   g.rotation.y = rotY; g.scale.setScalar(scale);
@@ -767,10 +678,9 @@ function makeSwitch(x, y, z, rotY, scale, key, label, tip, fn) {   // 1구 스�
   skip(g);                                                       // 켜고 끄기 기능 삭제: 선택·감점 대상에서 제외
   return g;
 }
-// 병실 조명: 출입문 옆 벽 / 화장실 조명: 화장실 문 왼쪽 벽(들어가기 전에 누름)
+// 병실 조명: 출입문 옆 벽
 window.__switchPlate = makeSwitch(2.985, 1.18, 2.22, -Math.PI / 2, 0.87, 'room', '병실', '병실 조명 스위치', () => { setRoomLight(!roomLight.on); toast(roomLight.on ? '💡 병실 불을 켰습니다.' : '💡 병실 불을 껐습니다.', '', 1500); });
-makeSwitch(2.0, 1.18, BATH.zf + BATH.t / 2, 0, 0.85, 'bath', '화장실', '화장실 조명 스위치', () => { setBathLight(!window.__bath.on); toast(window.__bath.on ? '💡 화장실 불을 켰습니다.' : '💡 화장실 불을 껐습니다.', '', 1500); });
-setRoomLight(true); setBathLight(true);
+setRoomLight(true);
 
 // 창문 (왼벽): 천장에서 바닥 쪽으로 내려와 뒷벽 모서리까지 이어지는 큰 창 (흰 창틀 2열 + 아래 가로 칸 + 환기창), 창밖은 겨울 숲 사진, 천장 쪽에 버티컬이 아닌 가로 블라인드
 {
@@ -853,7 +763,6 @@ const doorSlide = group(world, 3.03, 0, DOOR_ZC);
 }
 const doorSt = { t:0 };            // 0 닫힘 ~ 1 열림
 function updateDoor(dt) {
-  { const bd = window.__bathDoor; if (bd) { const k = bd.target - bd.t; bd.t += Math.max(-dt / 0.7, Math.min(dt / 0.7, k)); const e = bd.t * bd.t * (3 - 2 * bd.t); bd.g.rotation.y = -1.75 * e; } }
   const gx = guardian.position.x;
   // 보호자가 복도에서 문을 지나는 동안만 열림 (도착하면 닫힘)
   const want = guardian.visible && guardianWalk >= 0 && guardianWalk < 1 && gx > 2.35 ? 1 : 0;
@@ -1977,10 +1886,10 @@ function drawMonitor(g, w, h) {
   tag(g, '연기감지기', '');
 }
 
-// 환자 옷장 (뒷벽·오른벽 모서리): 아래 2문 수납장 + 가운데 열린 선반 + 위 2문 수납장. 냉장고는 왼쪽에 독립형으로 따로 있음. 높이는 남은 시간 박스 윗단(2.28 m)에 맞춤
+// 환자 옷장 (뒷벽·오른벽 모서리, 예전 화장실 자리): 아래 2문 수납장 + 가운데 열린 선반 + 위 2문 수납장. 냉장고는 왼쪽에 독립형으로 따로 있음. 높이는 남은 시간 박스 윗단(2.28 m)에 맞춤
 {
   const W = 0.72, D = 0.56, H = 2.28;
-  const g = group(world, BATH.xw - D / 2 - 0.005, 0, BACK_Z + W / 2 + 0.02);   // 화장실 벽(침대 쪽 민벽)에 붙임, 앞면이 침대 쪽(-x)
+  const g = group(world, 3 - D / 2 - 0.005, 0, BACK_Z + W / 2 + 0.02);   // 오른벽(출입문 벽)에 붙임, 앞면이 침대 쪽(-x)
   g.rotation.y = -Math.PI / 2;
   const woodTex = canvasTex(256, 512, (c, w, h) => {
     c.fillStyle = '#e9e0d1'; c.fillRect(0, 0, w, h);     // 아이보리 톤 밝은 목재
