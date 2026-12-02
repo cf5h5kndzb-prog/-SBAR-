@@ -4162,8 +4162,8 @@ function setupPatient(gltf) {
       const gauze = new THREE.Mesh(patchGeo(0.0055, -0.035, 0.035, -0.035, 0.035), new THREE.MeshStandardMaterial({ color:0xf7f5f0, roughness:0.9, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3 }));
       gauze.renderOrder = 1; lift.add(gauze);
       // 복강경 투관침 부위 거즈: 배꼽 양옆 2곳 (깨끗함, 출혈 없음) — 상의 걷은 모델이 붙을 때 피부 위에 놓음
-      // 모양: 병원용 부직포 아일랜드 드레싱 (둥근 모서리 흰 접착 부직포 + 가운데 흡수 패드) — 4 x 3 cm
-      const portTex = canvasTex(256, 192, (c, w, h) => {
+      // 모양: 메드레스 5 x 7 cm (둥근 모서리 흰 접착 부직포 + 가운데 흡수 패드), 세로(머리-발 방향)로 7 cm
+      const portTex = canvasTex(192, 268, (c, w, h) => {
         c.clearRect(0, 0, w, h);
         const rr = (x, y, ww, hh, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + ww, y, x + ww, y + hh, r); c.arcTo(x + ww, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + ww, y, r); c.closePath(); };
         rr(4, 4, w - 8, h - 8, 26); c.fillStyle = '#eef1f2'; c.fill();                 // 접착 부직포
@@ -4191,11 +4191,11 @@ function setupPatient(gltf) {
         skinTarget = target;
         const LV = 0.075;                               // 걷어 올린 상의 뭉치 아래, 드러난 Rt. 상복부 피부로 (발 쪽으로 7.5 cm)
         gauze.geometry.dispose(); gauze.geometry = patchGeo(0.003, -0.035, 0.035, LV - 0.035, LV + 0.035);
-        // 배꼽 양옆 드레싱 2곳 (4 x 3 cm, 배꼽에서 각 3.5 cm): 배꼽 = 몸 가운데(RUQ 거즈에서 Lt. 쪽 약 6.5 cm), RUQ 거즈보다 발 쪽 PORT_V
+        // 배꼽 양옆 드레싱 2곳 (메드레스 5 x 7 cm, 중심이 배꼽에서 각 4 cm): 배꼽 = 몸 가운데(RUQ 거즈에서 Lt. 쪽 약 6.5 cm), RUQ 거즈보다 발 쪽 PORT_V
         // 우상복부(JP·출혈) 거즈는 그대로 둠
-        const MID = -0.065, PORT_V = LV + 0.075, hu = 0.02, hv = 0.015;
+        const MID = -0.065, PORT_V = LV + 0.09, hu = 0.025, hv = 0.035;
         rayFar = 0.3;
-        [MID + 0.035, MID - 0.035].forEach((u, k) => {    // 배꼽 Rt. 쪽 · Lt. 쪽
+        [MID + 0.04, MID - 0.04].forEach((u, k) => {    // 배꼽 Rt. 쪽 · Lt. 쪽
           portGauze[k].geometry.dispose();
           portGauze[k].geometry = patchGeo(0.003, u - hu, u + hu, PORT_V - hv, PORT_V + hv);
           portGauze[k].visible = true;
