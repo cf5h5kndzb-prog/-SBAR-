@@ -278,7 +278,7 @@ const ERRORS = [
     fix:'커프를 Rt. arm으로 옮겼습니다.' },
   { id:'E7', cat:'체위', title:'침상 머리 각도 0°',
     why:'복강경 수술 후에는 호흡 편안함과 복부 이완, 흡인 예방을 위해 침상 머리를 30° 이상 올린 반좌위(semi-Fowler)를 유지합니다. 현재는 완전히 평평합니다.',
-    fix:'침상 머리를 30°로 올렸습니다.' },
+    fix:'침대 조절 리모컨으로 침상 머리를 30°로 올렸습니다.' },
   { id:'E8', cat:'낙상 예방', title:'낙상 위험: 난간 내림 · call bell이 바닥',
     why:'낙상 고위험 환자는 침상 난간을 올리고 호출벨을 손이 닿는 곳에 두어야 합니다. 통증·출혈로 불안정해지는 후반부에 특히 위험합니다. 침상 낮추기와 바퀴 잠금도 함께 확인합니다.',
     fix:'난간을 올리고 call bell을 환자 손 옆에 두었습니다.' }
@@ -2201,7 +2201,7 @@ const headGroup = new THREE.Group();
 headGroup.position.copy(HINGE);
 bed.add(headGroup);
 const headMattress = add(headGroup, B(0.9, 0.14, 1.1), mattressMat, 0, -0.07, -0.55);
-tag(headMattress, '침상 머리 쪽', () => `침상 머리 각도 ${hobDeg}°`, 'E7');
+tag(headMattress, '침상 머리 쪽', () => `침상 머리 각도 ${hobDeg}°`);   // E7은 침대 조절 리모컨을 눌러 찾음
 
 // 환자
 const gownMat = mat(0xcfe8ef);
@@ -2412,6 +2412,7 @@ tag(railR, '침상 난간 (Rt.)', () => railR.userData.up ? '올려져 있음' :
   railR.add(hb);
 }
 
+let bedRemote = null;   // E7(침상 머리 각도) 선택·힌트 위치
 // 환자용 침대 조절 리모컨: 벽이 아니라 침대 프레임에서 올라온 고정관(금속 지지대) 끝의 거치대에 꽂혀 있고, 코일선이 침대 옆 프레임 커넥터로 이어짐
 {
   const WX = 0.575, WY = 0.97, WZ = -1.62;                         // 거치대 중심(월드), 앞면이 발치 쪽(+z)
@@ -2462,7 +2463,8 @@ tag(railR, '침상 난간 (Rt.)', () => railR.userData.up ? '올려져 있음' :
   const coil = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.0024, 5, false), new THREE.MeshStandardMaterial({ color:0xd6d9d9, roughness:0.5 }));
   coil.castShadow = false; world.add(coil);
   add(world, B(0.03, 0.03, 0.04), mat(0x2b3136, { roughness:0.6 }), 0.52, 0.585, -1.40);            // 침대 쪽 커넥터
-  tag(g, '침대 조절 리모컨 (환자용)', () => '등받이 · 무릎 · 높이 ▲▼ · 침대 프레임의 고정관 거치대에 꽂혀 있음');
+  tag(g, '침대 조절 리모컨 (환자용)', () => `등받이 · 무릎 · 높이 ▲▼ · 현재 침상 머리 각도 ${hobDeg}°`, 'E7');   // E7: 리모컨을 누르면 근거 선택 창이 열림
+  bedRemote = g;
 }
 
 // call bell (E8: 바닥에 떨어짐)
@@ -4932,10 +4934,10 @@ function makeRing(tex, size) {
 }
 const ANCHOR = {
   E1: [bandG, 0.22], E2: [dressG, 0.3], E3: [bulb, 0.26], E4: [ivPump, 0.42],
-  E5: [pcaPump, 0.4], E6: [cuff, 0.3], E7: [hobPlate, 0.36], E8: [railR, 0.7]
+  E5: [pcaPump, 0.4], E6: [cuff, 0.3], E7: [bedRemote, 0.3], E8: [railR, 0.7]
 };
 // 동그라미를 함께 띄울 추가 위치 (E5: PCA 펌프 + 3-way)
-const ANCHOR_EXTRA = { E5: [[threeWay, 0.18]] };
+const ANCHOR_EXTRA = { E5: [[threeWay, 0.18]], E7: [[hobPlate, 0.36]] };
 const anchorsOf = id => [ANCHOR[id], ...(ANCHOR_EXTRA[id] || [])];
 const hintRings = [];
 function addHint(id, ttl, red = false) {
