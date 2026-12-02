@@ -72,6 +72,29 @@
   .res b{display:block}
   .tag{display:inline-block;font-size:12px;background:#f4f7f9;border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-right:6px;color:var(--muted)}
   ol.q{padding-left:20px;font-size:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+  .chip{font-size:13px;border:1px solid var(--line);background:#f4f7f9;border-radius:999px;padding:2px 10px;color:var(--ink)}
+  .chip.bad{border-color:#f3c1c1;background:#fff5f5;color:var(--danger)}
+  .chip.good{border-color:#bfe5d0;background:#effaf4}
+  .sec{font-weight:700;font-size:15px;margin:14px 0 6px}
+  .sec small{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
+  .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px;align-items:start}
+  #endExtra{margin-top:6px}
+  .rr{border:1px solid #cfe9db;border-left:4px solid var(--ok);background:#f7fbf9;border-radius:6px;font-size:14px}
+  .rr.miss{border-color:#f3cdcd;border-left-color:var(--danger);background:#fff7f7}
+  .rr summary{list-style:none;cursor:pointer;padding:6px 10px;display:flex;gap:6px;align-items:baseline}
+  .rr summary::-webkit-details-marker{display:none}
+  .rr summary .st{font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap}
+  .rr[open] summary{border-bottom:1px dashed var(--line)}
+  .rr .body{padding:6px 10px 8px;font-size:13px;color:#3c4a53;line-height:1.5}
+  .rr .body .wr{color:var(--danger)}
+  .daa{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .daa div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fafcfd;font-size:14px;line-height:1.45}
+  .daa b{display:block;font-size:12px;color:var(--brand);margin-bottom:2px}
+  @media (max-width:640px){.daa{grid-template-columns:1fr}}
+  details.log{margin-top:12px;font-size:13px}
+  details.log summary{cursor:pointer;color:var(--muted)}
+  details.log ul{padding-left:18px;margin:6px 0 0}
   #noGL{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#fff;z-index:200;padding:24px;text-align:center}
   #noGL[hidden]{display:none}
   #judge{position:fixed;right:16px;top:64px;width:min(440px,calc(100vw - 32px));background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.28);z-index:60;overflow:hidden}
@@ -206,12 +229,13 @@
   <div class="modal">
     <h2 id="endTitle">결과</h2>
     <div class="score" id="endScore"></div>
-    <div id="endSummary" style="font-size:14px;color:#5d6d77"></div>
-    <div id="endList"></div>
-    <h3>진행 기록</h3>
-    <ul id="endFeed" style="font-size:13px;padding-left:18px"></ul>
-    <h3>디브리핑 질문</h3>
-    <ol class="q" id="debrief"></ol>
+    <div id="endSummary" class="chips"></div>
+    <div class="sec">오류 8개 <small>항목을 누르면 근거가 펼쳐집니다</small></div>
+    <div id="endList" class="rgrid"></div>
+    <div id="endExtra" class="rgrid"></div>
+    <div class="sec">디브리핑 <small>정답보다 생각의 과정을 나눠 보세요</small></div>
+    <div id="debrief" class="daa"></div>
+    <details class="log"><summary>진행 기록 보기</summary><ul id="endFeed"></ul></details>
     <div class="row">
       <button class="primary" id="retryBtn">다시 하기</button>
       <button id="closeBtn">장면 다시 보기</button>
@@ -312,12 +336,22 @@ const GENERIC = [
   '환자 확인 정보가 맞지 않는다'
 ];
 
-const DEBRIEF = [
-  '가장 위험하다고 판단한 오류는 무엇이며, 우선순위를 정한 근거(ABC, 환자 상태 변화)는 무엇인가요?',
-  '출혈이 의심될 때 의사에게 SBAR(상황-배경-사정-제안)로 어떻게 보고하겠습니까? 직접 말해 보세요.',
-  '이런 오류가 실제 병동에서 생기는 시스템적 원인(인계, 이중 확인 절차, 물품·장비, 의사소통)은 무엇일까요?',
-  '2분에 방문한 보호자에게 어떻게 응대하고, 낙상 예방을 위해 어떤 교육을 하겠습니까?'
-];
+// 결과 화면의 짧은 오류 이름
+const SHORT = {
+  E1:'손목밴드 이름 불일치', E2:'출혈 징후 (JP·dressing)', E3:'JP bulb 미압축·미고정', E4:'수액 속도 오류',
+  E5:'PCA clamp 잠김', E6:'Lt. arm 혈압 커프', E7:'침상 머리 0°', E8:'난간 내림·call bell 바닥'
+};
+// 디브리핑: DAA(서술-분석-적용) 3단계, 한 단계에 한 질문. 분석 질문은 학습자 수행(놓친 오류)에 맞춰 바뀜
+function debriefQs() {
+  const missed = ERRORS.filter(e => !state.found.has(e.id));
+  const pick = missed.find(e => e.id === 'E2') || missed[0];
+  return [
+    ['서술', '병실에 들어갔을 때 환자는 어떤 상태였나요?'],
+    ['분석', pick ? `놓친 ${pick.id} ${SHORT[pick.id]}, 그대로 두면 환자에게 무슨 일이 생길까요?`
+                  : '8개 중 가장 먼저 교정할 오류는? 그 근거는?'],
+    ['적용', '내일 병실에 들어가면 가장 먼저 무엇을 확인하겠어요?']
+  ];
+}
 
 /* ============================================================
    상태
@@ -5125,7 +5159,6 @@ function renderList() {
   $('missCount').textContent = state.misses;
   $('hintLeft').textContent = HINTS_MAX - state.hints;
 }
-for (const q of DEBRIEF) { const li = document.createElement('li'); li.textContent = q; $('debrief').appendChild(li); }
 renderList();
 
 /* ============================================================
@@ -5780,52 +5813,61 @@ function end(reason) {
   const score = calcScore();
   $('endTitle').textContent = reason === 'complete' ? (state.found.size === ERRORS.length ? '🎉 오류 8개를 모두 찾았습니다!' : '모든 오류에 대한 판단을 마쳤습니다') : reason === 'timeout' ? '⏰ Time-out (10분 종료)' : '결과';
   $('endScore').textContent = score + '점';
-  $('endSummary').textContent = `발견 ${state.found.size}/${ERRORS.length} · 근거 오류 ${state.wrong.size} · 오답 ${state.misses} · 힌트 ${state.hints}` +
-    (state.handHygiene ? ` · 손 위생 ${state.handHygiene}회` : ' · 손 위생 안 함') +
-    (state.fallRisk ? (state.fallRiskFixed ? ' · 낙상 위험 상황 대응함' : ' · 낙상 위험 상황 미대응') : '') + (state.practice ? '' : ' · 소요 ' + fmt(Math.min(LIMIT, state.t))) +
-    (sbar.done ? ` · SBAR 보고 완료(${sbar.tries}차, ${fmt(sbar.secs)})` : sbar.tries ? ' · SBAR 보고 미완료' : ' · SBAR 보고 안 함');
+  const chip = (t, k = '') => `<span class="chip ${k}">${t}</span>`;
+  $('endSummary').innerHTML =
+    chip(`발견 ${state.found.size}/${ERRORS.length}`, state.found.size === ERRORS.length ? 'good' : '') +
+    chip(`근거 오류 ${state.wrong.size}`, state.wrong.size ? 'bad' : '') +
+    chip(`오답 ${state.misses}`, state.misses ? 'bad' : '') +
+    chip(`힌트 ${state.hints}`) +
+    chip(state.handHygiene ? `손 위생 ${state.handHygiene}회` : '손 위생 안 함', state.handHygiene ? 'good' : 'bad') +
+    (state.practice ? '' : chip('소요 ' + fmt(Math.min(LIMIT, state.t))));
+  // 한 줄 요약 + 누르면 펼쳐지는 상세
+  const row = (ok, title, st, body) => {
+    const d = document.createElement('details');
+    d.className = 'rr' + (ok ? '' : ' miss');
+    d.innerHTML = `<summary><span>${ok ? '✔' : '✘'}</span><b>${title}</b><span class="st">${st}</span></summary><div class="body">${body}</div>`;
+    return d;
+  };
   const box = $('endList'); box.innerHTML = '';
-  if (state.fallRisk) {                           // 8분 낙상 위험 상황 (E8 미교정 상태에서 환자가 콜벨을 찾아 침대 밖으로 손을 뻗음)
-    const d = document.createElement('div');
-    d.className = 'res' + (state.fallRiskFixed ? '' : ' miss');
-    d.innerHTML = '<b>' + (state.fallRiskFixed ? '✔ ' : '✘ ') + '낙상 위험 상황 대응</b><span class="tag">낙상 예방 · E8</span>' +
-      (state.fallRiskFixed
-        ? '환자가 뒤척이며 침대 밖으로 손을 뻗을 때 난간을 올리고 콜벨을 손 닿는 곳에 두어 낙상을 예방했습니다.'
-        : '환자가 콜벨을 찾아 침대 밖으로 손을 뻗었지만 난간이 내려가 있고 콜벨이 손에 닿지 않는 상태가 그대로였습니다. 실제 병동이었다면 낙상으로 이어질 수 있었습니다.');
-    box.appendChild(d);
+  const ordered = [...ERRORS].sort((a, b) => state.found.has(a.id) - state.found.has(b.id));   // 놓친 것 먼저
+  for (const e of ordered) {
+    const ok = state.found.has(e.id), wr = state.wrong.get(e.id);
+    box.appendChild(row(ok, e.id + ' ' + SHORT[e.id], ok ? '찾음' : wr ? '근거 오류' : '놓침',
+      (wr ? '<div class="wr">고른 근거: ' + escapeHtml(wr) + '</div>' : '') + e.why));
   }
+  const ex = $('endExtra'); ex.innerHTML = '';
   {                                               // SBAR 보고 결과 (체크리스트 C10)
-    const d = document.createElement('div');
     const c10 = sbar.done && sbar.secs <= 60;
-    d.className = 'res' + (c10 ? '' : ' miss');
-    let html = '<b>' + (c10 ? '✔ ' : '✘ ') + 'SBAR 보고 (담당의)</b><span class="tag">의사소통 · C10</span>';
-    if (sbar.done) html += `${sbar.tries}차 보고에서 완료 · 전화를 처음 든 뒤 ${fmt(sbar.secs)} 소요 (${sbar.secs <= 60 ? '1분 이내' : '1분 초과'})`;
-    else if (sbar.tries) html += `${sbar.tries}번 보고했지만 필요한 요소가 빠져 완료되지 않았습니다.`;
-    else html += '담당의에게 보고하지 않았습니다. 출혈이 의심되면 활력징후·통증·배액량을 재사정한 뒤 즉시 SBAR로 보고합니다.';
-    if (sbar.asked.length) html += '<div style="font-size:13px;color:#5d6d77">담당의가 되물은 내용: ' + escapeHtml([...new Set(sbar.asked)].join(' / ')) + '</div>';
+    const st = sbar.done ? `${sbar.tries}차 완료 · ${fmt(sbar.secs)}` : sbar.tries ? '미완료' : '안 함';
+    let html = sbar.done ? `전화를 든 뒤 ${fmt(sbar.secs)} 만에 완료 (${sbar.secs <= 60 ? '1분 이내' : '1분 초과'})`
+      : sbar.tries ? '필요한 요소가 빠져 보고가 완료되지 않았습니다.'
+      : '출혈이 의심되면 활력징후·통증·배액량을 재사정한 뒤 즉시 SBAR로 보고합니다.';
+    if (sbar.asked.length) html += '<div>담당의가 되물은 것: ' + escapeHtml([...new Set(sbar.asked)].join(' / ')) + '</div>';
     if (sbar.last) {
       const rv = sbar.last.vsRes.vs;
       const vs = [(rv.ok ? '✔ 활력징후 ' : '✘ 활력징후 ') + (rv.v || '고르지 않음') + (rv.ok ? '' : ' (모니터: ' + rv.ans + ')')]
         .concat(SBAR_VS.map(f => { const r = sbar.last.vsRes[f.k]; return (r.ok ? '✔' : '✘') + ' ' + f.label.replace(/ \(.*\)/, '') + ' ' + (r.v || '–') + (r.ok ? '' : ' (모니터 ' + r.ans + ')'); }));
-      html += '<div style="font-size:13px;color:#5d6d77">마지막 보고 수치: ' + escapeHtml(vs.join(' · ')) + '</div>';
+      html += '<div>보고 수치: ' + escapeHtml(vs.join(' · ')) + '</div>';
     }
-    d.innerHTML = html;
-    box.appendChild(d);
+    ex.appendChild(row(c10, 'SBAR 보고', st, html));
   }
-  const ordered = [...ERRORS].sort((a, b) => state.found.has(b.id) - state.found.has(a.id));
-  for (const e of ordered) {
-    const ok = state.found.has(e.id);
-    const d = document.createElement('div');
-    d.className = 'res' + (ok ? '' : ' miss');
-    const wr = state.wrong.get(e.id);
-    d.innerHTML = '<b>' + (ok ? '✔ ' : wr ? '✘ 근거 오류 · ' : '✘ 놓침 · ') + e.id + ' ' + e.title + '</b><span class="tag">' + e.cat + '</span>' + (wr ? '<div style="color:#d63031;font-size:13px">선택한 근거: ' + escapeHtml(wr) + '</div>' : '') + e.why;
-    box.appendChild(d);
+  if (state.fallRisk) {                           // 8분 낙상 위험 상황
+    ex.appendChild(row(state.fallRiskFixed, '낙상 위험 상황 대응', state.fallRiskFixed ? '대응함' : '미대응',
+      state.fallRiskFixed ? '환자가 침대 밖으로 손을 뻗을 때 난간을 올리고 콜벨을 손 닿는 곳에 두었습니다.'
+        : '환자가 콜벨을 찾아 손을 뻗었지만 난간이 내려가 있고 콜벨이 닿지 않았습니다. 실제였다면 낙상 위험.'));
   }
+  const dq = $('debrief'); dq.innerHTML = '';
+  for (const [k, q] of debriefQs()) { const d = document.createElement('div'); d.innerHTML = `<b>${k}</b>${escapeHtml(q)}`; dq.appendChild(d); }
   const ef = $('endFeed'); ef.innerHTML = '';
-  for (const l of state.log) { const li = document.createElement('li'); li.textContent = (l.stamp ? '[' + l.stamp + '] ' : '') + l.text.replace(/<[^>]+>/g, ''); ef.appendChild(li); }
+  let prev = '';
+  for (const l of state.log) {                    // 같은 문구가 연달아 반복되면 한 번만
+    const t = l.text.replace(/<[^>]+>/g, '');
+    if (t === prev) continue; prev = t;
+    const li = document.createElement('li'); li.textContent = (l.stamp ? '[' + l.stamp + '] ' : '') + t; ef.appendChild(li);
+  }
   try {
     const best = Number(localStorage.getItem('roe3d_best') || 0);
-    if (score > best) { localStorage.setItem('roe3d_best', score); $('endSummary').textContent += ' · 🏆 최고 기록'; }
+    if (score > best) { localStorage.setItem('roe3d_best', score); $('endSummary').insertAdjacentHTML('beforeend', '<span class="chip good">🏆 최고 기록</span>'); }
   } catch (_) {}
   state.lastMsg = `종료 · ${score}점 (발견 ${state.found.size}/${ERRORS.length})`;
   $('endOv').hidden = false;
