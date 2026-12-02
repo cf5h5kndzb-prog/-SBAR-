@@ -921,12 +921,7 @@ const curtainParts = [];
   };
   mk(CURT.zFoot, -1, cloth, CURT.yTop - NH, H);
   mk(CURT.zFoot, -1, netM, CURT.yTop, NH);
-  // 클릭 면
-  g.userData.action = () => {                          // 누를 때마다 걷음 → 반쯤 → 끝까지 → 걷음
-    curtainSt.target = curtainSt.target < 0.25 ? 0.5 : curtainSt.target < 0.75 ? 1 : 0;
-    toast(curtainSt.target === 0.5 ? '🪟 커튼을 반쯤 쳤습니다.' : curtainSt.target === 1 ? '🪟 커튼을 끝까지 쳤습니다.' : '🪟 커튼을 걷었습니다.', '', 1600);
-  };
-  tag(g, '프라이버시 커튼', () => '클릭: 반쯤 → 끝까지 → 걷기');
+  skip(g);                                             // 커튼 움직임 삭제: 눌러도 반응 없음 (선택·감점 대상 아님)
 }
 function updateCurtain(dt) {
   const k = curtainSt.target - curtainSt.s;
@@ -1468,7 +1463,7 @@ function drawMonitor(g, w, h) {
   // 진짜 거울: 보는 위치에 따라 병실이 비쳐 보이는 평면 반사 (거울이 화면에 보일 때만 반사 장면을 그려 성능 부담을 줄임)
   let mir;
   try {
-    mir = new Reflector(new THREE.PlaneGeometry(MW, MH), { textureWidth:768, textureHeight:922, color:0xd6dfe2, clipBias:0.003 });
+    mir = new Reflector(new THREE.PlaneGeometry(MW, MH), { textureWidth:320, textureHeight:384, color:0xd6dfe2, clipBias:0.003 });
   } catch (e) {
     mir = new THREE.Mesh(new THREE.PlaneGeometry(MW, MH), new THREE.MeshStandardMaterial({ map:tex, metalness:0.55, roughness:0.12, emissive:0x9fb3bb, emissiveIntensity:0.25 }));
   }
@@ -1828,28 +1823,7 @@ function drawMonitor(g, w, h) {
   }
 }
 
-// ── 탁자 아래 캐리어 (산호빛 빨강 하드케이스, 서랍장 왼쪽 무릎 공간에 들어가 있음) ──
-{
-  const g = group(world, -1.5 - 0.40, 0, BACK_Z + 0.28 - 0.03);
-  g.rotation.y = -Math.PI / 2;                                    // 앞면(+x 로컬)이 방 안쪽(+z)
-  const red = new THREE.MeshStandardMaterial({ color:0xc2363f, roughness:0.42, metalness:0.02 });
-  const redD = new THREE.MeshStandardMaterial({ color:0xa82c35, roughness:0.5 });
-  const black = new THREE.MeshStandardMaterial({ color:0x1b1c1e, roughness:0.5 });
-  const D = 0.2, Hh = 0.5, Wd = 0.34, Y0 = 0.055;
-  add(g, new RoundedBoxGeometry(D, Hh, Wd, 4, 0.02), red, 0, Y0 + Hh / 2, 0);
-  for (let i = -2; i <= 2; i++) add(g, B(0.005, Hh - 0.1, 0.014), redD, D / 2 + 0.001, Y0 + Hh / 2, i * 0.055);
-  for (const sy of [-1, 1]) for (const sz of [-1, 1])
-    add(g, new RoundedBoxGeometry(0.032, 0.065, 0.065, 3, 0.008), black, D / 2 - 0.014, Y0 + Hh / 2 + sy * (Hh / 2 - 0.028), sz * (Wd / 2 - 0.028));
-  add(g, B(0.045, 0.01, 0.16), black, 0, Y0 + Hh + 0.003, 0);
-  for (const sz of [-1, 1]) add(g, CYL(0.006, 0.06, 10), black, 0, Y0 + Hh + 0.035, sz * 0.06);
-  add(g, new RoundedBoxGeometry(0.026, 0.02, 0.15, 3, 0.007), black, 0, Y0 + Hh + 0.07, 0);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const w = group(g, sx * (D / 2 - 0.045), 0, sz * (Wd / 2 - 0.045));
-    add(w, B(0.045, 0.024, 0.045), black, 0, Y0 - 0.008, 0);
-    const wh = add(w, CYL(0.025, 0.016, 16), mat(0x2b2d30, { roughness:0.7 }), 0, 0.025, 0); wh.rotation.x = Math.PI / 2;
-  }
-  tag(g, '탁자 아래 캐리어', () => '서랍장 옆 빈 공간에 넣어 둔 빨간 캐리어');
-}
+// (탁자 아래 캐리어: 로딩·메모리 부담을 줄이려고 삭제)
 
 // ── 벽시계 (왼벽, 창문과 달력 사이): 둥근 아날로그 시계, TV·폰과 같은 시뮬 시각 (14:50 → 15:00) ──
 {
