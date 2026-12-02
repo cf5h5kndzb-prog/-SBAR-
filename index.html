@@ -463,7 +463,7 @@ try {
   renderer = new THREE.WebGLRenderer({ antialias:true });
   renderer.localClippingEnabled = true;
 } catch (e) { $('noGL').hidden = false; throw e; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // 고화질 화면에서 그리는 양 줄이기 (2 → 1.5)
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.xr.enabled = true;
@@ -490,7 +490,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
 sun.position.set(2, 3.2, 2.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);   // 그림자 해상도 (2048 → 1024, 밝기 차이 없음)
 Object.assign(sun.shadow.camera, { left:-4, right:4, top:4, bottom:-4, near:0.5, far:10 });
 sun.shadow.bias = -0.0005;
 scene.add(sun);
