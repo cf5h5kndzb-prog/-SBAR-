@@ -91,6 +91,7 @@
   .daa{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .daa div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fafcfd;font-size:14px;line-height:1.45}
   .daa b{display:block;font-size:12px;color:var(--brand);margin-bottom:2px}
+  .daa b small{font-weight:400;color:var(--muted)}
   @media (max-width:640px){.daa{grid-template-columns:1fr}}
   details.log{margin-top:12px;font-size:13px}
   details.log summary{cursor:pointer;color:var(--muted)}
@@ -341,16 +342,37 @@ const SHORT = {
   E1:'손목밴드 이름 불일치', E2:'출혈 징후 (JP·dressing)', E3:'JP bulb 미압축·미고정', E4:'수액 속도 오류',
   E5:'PCA clamp 잠김', E6:'Lt. arm 혈압 커프', E7:'침상 머리 0°', E8:'난간 내림·call bell 바닥'
 };
-// 디브리핑: DAA(서술-분석-적용) 3단계, 한 단계에 한 질문. 분석 질문은 학습자 수행(놓친 오류)에 맞춰 바뀜
+// 디브리핑: DAA(서술-분석-적용) 3단계, 단계마다 한 질문. 학습자 결과에 따라 질문이 바뀜 (위에서부터 먼저 맞는 조건 하나)
+//  서술: 낙상 위험 미대응 → 오류 0개 발견 → 기본
+//  분석: E2(출혈) 놓침 → 근거 오류 → 다른 오류 놓침 → 정상 물체 오답 → 모두 정확(우선순위)
+//  적용: SBAR 안 함 → SBAR 미완료 → SBAR 1분 초과 → 손 위생 안 함 → 기본
+// 반환: [단계, 질문, 질문이 나온 이유]
 function debriefQs() {
-  const missed = ERRORS.filter(e => !state.found.has(e.id));
-  const pick = missed.find(e => e.id === 'E2') || missed[0];
-  return [
-    ['서술', '병실에 들어갔을 때 환자는 어떤 상태였나요?'],
-    ['분석', pick ? `놓친 ${pick.id} ${SHORT[pick.id]}, 그대로 두면 환자에게 무슨 일이 생길까요?`
-                  : '8개 중 가장 먼저 교정할 오류는? 그 근거는?'],
-    ['적용', '내일 병실에 들어가면 가장 먼저 무엇을 확인하겠어요?']
-  ];
+  const missed = ERRORS.filter(e => !state.found.has(e.id) && !state.wrong.has(e.id));
+  const wrongs = ERRORS.filter(e => state.wrong.has(e.id));
+  const name = e => `${e.id} ${SHORT[e.id]}`;
+
+  let d;
+  if (state.fallRisk && !state.fallRiskFixed) d = ['환자가 콜벨을 찾아 침대 밖으로 손을 뻗던 순간, 병실은 어떤 상태였나요?', '낙상 위험 상황 미대응'];
+  else if (state.found.size === 0) d = ['병실에 들어가 가장 먼저 무엇을 봤고, 왜 그걸 봤나요?', '찾은 오류 없음'];
+  else d = ['병실에 들어갔을 때 환자는 어떤 상태였나요?', ''];
+
+  let a;
+  const e2 = missed.find(e => e.id === 'E2');
+  if (e2) a = [`놓친 ${name(e2)}, 그대로 두면 환자에게 무슨 일이 생길까요?`, '가장 위험한 오류 놓침'];
+  else if (wrongs.length) a = [`${name(wrongs[0])}에서 "${state.wrong.get(wrongs[0].id)}"를 골랐어요. 무엇을 보고 그렇게 판단했나요?`, '근거 오류'];
+  else if (missed.length) a = [`놓친 ${name(missed[0])}, 왜 눈에 띄지 않았을까요?`, '놓친 오류'];
+  else if (state.misses) a = [`정상인 물체를 오류로 ${state.misses}번 골랐어요. 무엇이 헷갈렸나요?`, '정상 물체 오답'];
+  else a = ['8개 중 가장 먼저 교정할 오류는? 그 근거는?', '모두 정확'];
+
+  let p;
+  if (!sbar.done && !sbar.tries) p = ['출혈이 의심될 때, 담당의에게 첫 문장을 어떻게 말하겠어요?', 'SBAR 보고 안 함'];
+  else if (!sbar.done) p = ['담당의가 되물은 내용을 다음 보고에는 어떻게 담겠어요?', 'SBAR 보고 미완료'];
+  else if (sbar.secs > 60) p = ['1분 안에 보고하려면 전화 전에 무엇을 준비하겠어요?', 'SBAR 1분 초과'];
+  else if (!state.handHygiene) p = ['환자에게 다가가기 전, 손 위생은 언제 해야 할까요?', '손 위생 안 함'];
+  else p = ['내일 병실에 들어가면 가장 먼저 무엇을 확인하겠어요?', ''];
+
+  return [['서술', ...d], ['분석', ...a], ['적용', ...p]];
 }
 
 /* ============================================================
@@ -5857,7 +5879,7 @@ function end(reason) {
         : '환자가 콜벨을 찾아 손을 뻗었지만 난간이 내려가 있고 콜벨이 닿지 않았습니다. 실제였다면 낙상 위험.'));
   }
   const dq = $('debrief'); dq.innerHTML = '';
-  for (const [k, q] of debriefQs()) { const d = document.createElement('div'); d.innerHTML = `<b>${k}</b>${escapeHtml(q)}`; dq.appendChild(d); }
+  for (const [k, q, why] of debriefQs()) { const d = document.createElement('div'); d.innerHTML = `<b>${k}${why ? '<small> · ' + escapeHtml(why) + '</small>' : ''}</b>${escapeHtml(q)}`; dq.appendChild(d); }
   const ef = $('endFeed'); ef.innerHTML = '';
   let prev = '';
   for (const l of state.log) {                    // 같은 문구가 연달아 반복되면 한 번만
