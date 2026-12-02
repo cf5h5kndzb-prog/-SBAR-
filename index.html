@@ -2975,6 +2975,8 @@ const threeWayProc = group(threeWay);
   add(threeWayProc, B(0.01, 0.005, 0.022), blue, 0, 0.0125, 0.011);
 }
 tag(threeWay, '3-way (IV 라인 · PCA 연결)', () => pcaOpen ? '3-way 열림: 수액 + PCA가 함께 Rt. 손목 IV로 주입' : '3-way: PCA 쪽 포트가 막힘 (손잡이가 PCA 반대쪽을 향함)', 'E5');
+// 3-way는 5 cm 정도로 작아서 마우스로 맞추기 어려움 → 보이지 않는 선택 구(반지름 5 cm), 겹친 난간·라인보다 우선 선택
+hitSphere(threeWay, 0, 0, 0, 0.05, '3-way (IV 라인 · PCA 연결)', 'E5', () => pcaOpen ? '3-way 열림: 수액 + PCA가 함께 Rt. 손목 IV로 주입' : '3-way: PCA 쪽 포트가 막힘 (손잡이가 PCA 반대쪽을 향함)').userData.prio = true;
 // 3-way 손잡이 돌리기: 0 = 세 방향 모두 열림, π = PCA 옆 포트 막힘(E5 오류 상태)
 let twHandle = null;
 function setThreeWayHandle(a) {
@@ -4928,11 +4930,20 @@ const ANCHOR = {
 // 동그라미를 함께 띄울 추가 위치 (E5: PCA 펌프 + 3-way)
 const ANCHOR_EXTRA = { E5: [[threeWay, 0.18]], E7: [[hobPlate, 0.36]] };
 const anchorsOf = id => [ANCHOR[id], ...(ANCHOR_EXTRA[id] || [])];
+// 난간(railR)은 기준점(경첩)이 바닥 근처라 동그라미가 난간에서 떨어져 보임 → 보이는 난간 가운데에 붙임 (난간과 함께 움직임)
+function putRing(a, s) {
+  if (a === railR) {
+    a.updateMatrixWorld(true);
+    const bx = new THREE.Box3().setFromObject(a.userData.model || a);
+    if (!bx.isEmpty()) s.position.copy(a.worldToLocal(bx.getCenter(new THREE.Vector3())));
+  }
+  a.add(s);
+  return s;
+}
 const hintRings = [];
 function addHint(id, ttl, red = false) {
   for (const [a, size] of anchorsOf(id)) {
-    const s = makeRing(red ? redRing : orangeRing, size);
-    a.add(s);
+    const s = putRing(a, makeRing(red ? redRing : orangeRing, size));
     hintRings.push({ s, until: performance.now() + ttl * 1000 });
   }
 }
@@ -5129,6 +5140,11 @@ function resolvePick(o) {
 function pickNow() {
   const hits = raycaster.intersectObjects(world.children, true).filter(h => !h.object.isSprite);
   if (!hits.length) return null;
+  // 작은 물체(3-way 등 prio 표시)가 앞쪽 15 cm 안에 걸리면 그것을 먼저 선택
+  for (const h of hits) {
+    if (h.distance - hits[0].distance > 0.15) break;
+    if (h.object.userData.prio) return h.object;
+  }
   const first = resolvePick(hits[0].object);
   // 환자 몸 표면에 바짝 붙은 물체(손목밴드·커프 등)는 몸보다 우선해서 선택
   if (first && !first.userData.err) {
@@ -5433,7 +5449,7 @@ function foundError(id) {
   state.found.add(id);
   FIX[id]();
   tubesDirty = true;
-  for (const [a, size] of anchorsOf(id)) a.add(makeRing(greenRing, size));
+  for (const [a, size] of anchorsOf(id)) putRing(a, makeRing(greenRing, size));
   const e = ERR[id];
   toast(`✔ ${e.id} ${e.title}\n${e.fix}`, 'good', 3800);
   feed(`✔ ${e.id} ${e.title}`, 'good');
