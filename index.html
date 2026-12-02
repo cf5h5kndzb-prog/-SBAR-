@@ -2050,13 +2050,8 @@ function drawMonitor(g, w, h) {
     ledM.forEach((m, i) => { m.position.set((i - 1) * LW * 0.48, LH * (0.5 - 0.645), 0.0126); lk.add(m); });
     const setLook = () => { ledM[0].material.color.set(st.locked ? 0xe03a2f : 0x333333); ledM[1].material.color.set(0x7a6a1a); ledM[2].material.color.set(st.locked ? 0x333333 : 0x34c759); };
     setLook();
-    lk.userData.action = () => {
-      if (st.busy) return;
-      if (!st.locked && st.open) { toast('문을 닫은 뒤에 잠가 주세요.', '', 1600); return; }
-      st.locked = !st.locked; setLook();
-      toast(st.locked ? `🔒 ${doorTxt}을(를) 잠갔습니다.` : `🔓 ${doorTxt} 잠금을 풀었습니다.`, '', 1500);
-    };
-    tag(lk, name, () => st.locked ? '잠김 · 클릭: 풀기' : '열림 · 클릭: 잠그기');
+    lk.userData.action = () => {};                      // 잠금 풀기·잠그기 기능 삭제 (표시만, 클릭해도 반응 없음)
+    tag(lk, name, () => '잠김');
     return lk;
   };
   // 경첩 문 한 쌍 (y0: 문 가운데 높이, h: 문 높이)
@@ -2067,14 +2062,8 @@ function drawMonitor(g, w, h) {
       add(piv, B(dw - 0.004, h, 0.022), doorM, -sx * (dw / 2 - 0.002), 0, 0);
       add(piv, B(0.014, 0.16, 0.018), metalM, -sx * (dw - 0.029), handleDy, 0.019);
       doors.push({ piv, sx, ang:0 });
-      piv.userData.action = () => {
-        if (st.busy) return;
-        if (st.locked) { toast(`🔒 ${doorTxt}이(가) 잠겨 있습니다. 번호키 잠금장치를 눌러 푸세요.`, '', 1800); return; }
-        st.open = !st.open; st.busy = true;
-        const from = doors[0].ang, to = st.open ? 1.7 : 0;
-        tween(0.7, p => { const a = from + (to - from) * ease(p); for (const d of doors) { d.ang = a; d.piv.rotation.y = d.sx * a; } }, () => { st.busy = false; });
-      };
-      tag(piv, sx < 0 ? nameL : nameR, () => st.locked ? '잠김 · 번호키 잠금장치로 풀기' : (st.open ? '열림 · 클릭: 닫기' : '클릭: 열기'));
+      piv.userData.action = () => {};                   // 문 열고 닫기 기능 삭제 (표시만, 클릭해도 반응 없음)
+      tag(piv, sx < 0 ? nameL : nameR, () => '번호키로 잠긴 수납장');
       if (sx > 0) makeKeypadLock(piv, -(dw - 0.07), lockDy, st, lockName, doorTxt);
     }
     return doors;
