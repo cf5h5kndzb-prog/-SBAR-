@@ -5311,27 +5311,21 @@ const SBAR_Q = {
     { t:'출혈이 의심되니 제가 먼저 수액 속도를 올려 두겠습니다.', ok:false }
   ]}
 };
-// A(사정): 활력징후·통증은 '수치 묶음' 중 하나를 고르고(1분 안에 보고하도록), JP 배액량만 직접 입력
-// 묶음은 보고 창을 열 때마다 그 순간 모니터 값(정답)으로 새로 만듦. 오답: 병동 도착 시 기준값, 정답에서 몇 가지만 바꾼 값
+// A(사정): 활력징후·통증은 대조되는 '수치 묶음' 2개 중 하나를 고르고(1분 안에 보고하도록), JP 배액량만 직접 입력
+// 보기는 보고 창을 열 때마다 새로 만듦: 정답 = 그 순간 모니터 값, 오답 = 정반대 상태
+//  · 지금 악화 중(빈맥·저혈압)이면 → 병동 도착 시 안정된 값(인계 받은 값을 그대로 보고하는 실수)
+//  · 지금 안정적이면 → 출혈성 쇼크 쪽 악화 값
 const SBAR_VS = [
   { k:'drain', label:'JP 배액량 (mL)', tol:10 }
 ];
 const VS_ARRIVAL = { sbp:140, dbp:80, hr:88, rr:18, spo2:96, pain:6 };   // 0분 기준값 (시나리오 3-5)
+const VS_SHOCK = { sbp:90, dbp:60, hr:120, rr:28, spo2:96, pain:7 };     // 8분 악화값 (시나리오 3-5)
 const vsText = v => `BP ${v.sbp}/${v.dbp} · PR ${v.hr} · RR ${v.rr} · SpO₂ ${v.spo2}% · NRS ${v.pain}`;
 function renderVsSet() {
   const box = $('sbarVsSet'); if (!box) return;
   const cur = sbar.snap;
-  const clampV = v => ({ sbp:v.sbp, dbp:Math.min(v.dbp, v.sbp - 20), hr:v.hr, rr:Math.max(10, v.rr), spo2:Math.min(100, v.spo2), pain:Math.max(0, Math.min(10, v.pain)) });
-  const cands = [
-    clampV({ ...VS_ARRIVAL }),                                                                           // 인계 받은 값을 그대로 보고
-    clampV({ sbp:cur.sbp + 16, dbp:cur.dbp + 10, hr:cur.hr - 14, rr:cur.rr - 4, spo2:cur.spo2, pain:cur.pain - 1 }),   // 출혈 징후가 없는 쪽으로 틀린 값
-    clampV({ sbp:cur.sbp - 12, dbp:cur.dbp - 8, hr:cur.hr + 12, rr:cur.rr + 4, spo2:cur.spo2 - 2, pain:cur.pain + 1 })    // 과장된 값
-  ];
-  const seen = new Set([vsText(cur)]), opts = [{ v:cur, ok:true }];
-  for (let c of cands) {
-    while (seen.has(vsText(c))) c = { ...c, sbp:c.sbp + 6, hr:c.hr + 6 };   // 정답·다른 보기와 같으면 조금 바꿈
-    seen.add(vsText(c)); opts.push({ v:c, ok:false });
-  }
+  const worse = cur.hr - VS_ARRIVAL.hr >= 10 || VS_ARRIVAL.sbp - cur.sbp >= 15;   // 도착 시보다 눈에 띄게 나빠졌는지
+  const opts = [{ v:cur, ok:true }, { v:{ ...(worse ? VS_ARRIVAL : VS_SHOCK) }, ok:false }];
   box.innerHTML = '';
   shuffle(opts).forEach((o, i) => {
     const l = document.createElement('label'); l.className = 'opt';
