@@ -105,6 +105,7 @@
   @media (max-width:640px){.sgrid{grid-template-columns:1fr 1fr}.modes{grid-template-columns:1fr}.mission b{font-size:15px}}
   .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   .score{font-size:40px;font-weight:800;color:var(--brand);margin:2px 0}
+  .score small{font-size:18px;font-weight:600;color:var(--muted)}
   .res{border-left:4px solid var(--ok);padding:6px 10px;margin:8px 0;background:#f7fbf9;border-radius:4px;font-size:14px}
   .res.miss{border-left-color:var(--danger);background:#fff5f5}
   .res b{display:block}
@@ -131,6 +132,11 @@
   .daa b{display:block;font-size:12px;color:var(--brand);margin-bottom:2px}
   .daa b small{font-weight:400;color:var(--muted)}
   @media (max-width:640px){.daa{grid-template-columns:1fr}}
+  .fpt{width:100%;border-collapse:collapse;font-size:13px}
+  .fpt th,.fpt td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left}
+  .fpt th{color:var(--muted);font-weight:600;background:#f6f8fa}
+  .fpt td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .fpnone{font-size:13px;color:var(--muted)}
   details.log{margin-top:12px;font-size:13px}
   details.log summary{cursor:pointer;color:var(--muted)}
   details.log ul{padding-left:18px;margin:6px 0 0}
@@ -270,7 +276,7 @@
     <div class="mission">
       <div><b>10분</b><small>제한시간</small></div>
       <div><b>오류 8개</b><small>클릭 → 판단 근거 선택</small></div>
-      <div><b>−2 / −3</b><small>오답·틀린 근거 / 힌트</small></div>
+      <div><b>70점</b><small>상 10 · 중 5 · 오답 −2(최대 −10) · 힌트 −3</small></div>
     </div>
 
     <div class="modes">
@@ -298,6 +304,8 @@
     <div class="sec">오류 8개 <small>항목을 누르면 근거가 펼쳐집니다</small></div>
     <div id="endList" class="rgrid"></div>
     <div id="endExtra" class="rgrid"></div>
+    <div class="sec">정상인데 오류로 고른 것 <small>위양성 · 1건당 −2점 (근거 오류 포함 최대 −10점)</small></div>
+    <div id="endFp"></div>
     <div class="sec">디브리핑 <small>정답보다 생각의 과정을 나눠 보세요</small></div>
     <div id="debrief" class="daa"></div>
     <details class="log"><summary>진행 기록 보기</summary><ul id="endFeed"></ul></details>
@@ -405,29 +413,30 @@ const simSec = () => SIM_T0 + Math.floor(Math.min(state.t, LIMIT));
 const simHHMM = () => { const t = simSec(); return String(Math.floor(t / 3600) % 24).padStart(2, '0') + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0'); };
 const HINTS_MAX = 3;
 
+// w: 위해도 가중 배점 (보고서 6-1(1): 상 10점 · 중 5점. 사이트 E8 = 보고서 E9 낙상)
 const ERRORS = [
-  { id:'E1', cat:'환자 확인', title:'손목밴드 이름 불일치',
+  { id:'E1', w:5, cat:'환자 확인', title:'손목밴드 이름 불일치',
     why:'손목밴드에는 "김서연", 병상 정보와 처방에는 "나예민"으로 되어 있습니다. 환자 오인은 투약·수혈·검사 오류로 이어집니다. 이름과 등록번호(또는 생년월일) 2가지 이상으로 확인하고 밴드를 즉시 재발급합니다.',
     fix:'손목밴드를 "나예민 · 60/F"로 교체했습니다.' },
-  { id:'E2', cat:'합병증 관찰', title:'JP 혈성 배액 증가 · dressing 출혈',
+  { id:'E2', w:10, cat:'합병증 관찰', title:'JP 혈성 배액 증가 · dressing 출혈',
     why:'복강경 담낭절제술 후 JP 배액이 선홍색으로 늘고 복부 dressing으로 출혈이 번지고 있습니다. 활력징후(빈맥·저혈압·창백)를 확인하고 배액량을 기록한 뒤 즉시 의사에게 SBAR로 보고합니다.',
     fix:'출혈 이상징후를 인지했습니다. 복부 dressing과 JP 배액 양상을 확인했습니다.' },
-  { id:'E3', cat:'배액관 관리', title:'JP bulb 미압축 · 고정 안 됨',
+  { id:'E3', w:10, cat:'배액관 관리', title:'JP bulb 미압축 · 고정 안 됨',
     why:'JP는 bulb를 눌러 음압을 유지해야 배액됩니다. bulb가 혈성 배액으로 가득 차 부풀어 있으면 흡인이 되지 않고, 침대 옆에 매달린 bulb는 무게·당김으로 배액관이 빠질 위험이 있습니다. bulb를 비우고(배액량 측정) 압축한 뒤 환자 옆에 두고 환의에 클립으로 고정합니다.',
     fix:'bulb에서 선홍색 혈성 배액 110 mL를 비웠습니다. bulb를 압축한 뒤 환자 옆에 두고 환의에 클립으로 고정했습니다.' },
-  { id:'E4', cat:'투약·수액', title:'수액 속도 20 mL/hr (처방 80 mL/hr)',
+  { id:'E4', w:10, cat:'투약·수액', title:'수액 속도 20 mL/hr (처방 80 mL/hr)',
     why:'처방과 다른 속도로 주입되면 수술 후 환자의 체액 균형이 깨지고 저혈량이 악화될 수 있습니다. 처방·펌프 설정·환자 상태를 대조(이중 확인)하고 속도를 정정합니다.',
     fix:'수액 속도를 처방대로 80 mL/hr로 정정했습니다.' },
-  { id:'E5', cat:'통증 관리', title:'PCA clamp 잠김',
+  { id:'E5', w:10, cat:'통증 관리', title:'PCA clamp 잠김',
     why:'PCA 라인 클램프가 잠겨 있으면 진통제가 전달되지 않아 통증이 급격히 올라갑니다. 통증 사정(NRS)과 함께 라인 개방 여부와 펌프 설정을 확인합니다.',
     fix:'클램프를 열고 PCA가 정상 작동하는지 확인했습니다.' },
-  { id:'E6', cat:'혈관 보호', title:'Lt. arm에 혈압 커프 (Lt. arm save 위반)',
+  { id:'E6', w:10, cat:'혈관 보호', title:'Lt. arm에 혈압 커프 (Lt. arm save 위반)',
     why:'Lt. arm은 유방절제술(액와 림프절 절제)을 받은 쪽이라 보호(save)해야 하는 팔입니다. 커프로 압박하면 림프부종 위험이 커집니다. 혈압은 반대쪽(Rt.) 위팔에서 측정합니다.',
     fix:'커프를 Rt. arm으로 옮겼습니다.' },
-  { id:'E7', cat:'체위', title:'침상 머리 각도 0°',
+  { id:'E7', w:5, cat:'체위', title:'침상 머리 각도 0°',
     why:'복강경 수술 후에는 호흡 편안함과 복부 이완, 흡인 예방을 위해 침상 머리를 30° 이상 올린 반좌위(semi-Fowler)를 유지합니다. 현재는 완전히 평평합니다.',
     fix:'침대 조절 리모컨으로 침상 머리를 30°로 올렸습니다.' },
-  { id:'E8', cat:'낙상 예방', title:'낙상 위험: 난간 내림 · call bell이 바닥',
+  { id:'E8', w:10, cat:'낙상 예방', title:'낙상 위험: 난간 내림 · call bell이 바닥',
     why:'낙상 고위험 환자는 침상 난간을 올리고 호출벨을 손이 닿는 곳에 두어야 합니다. 통증·출혈로 불안정해지는 후반부에 특히 위험합니다. 침상 낮추기와 바퀴 잠금도 함께 확인합니다.',
     fix:'난간을 올리고 call bell을 환자 손 옆에 두었습니다.' }
 ];
@@ -503,7 +512,7 @@ function debriefQs() {
    ============================================================ */
 const state = {
   phase:'idle', practice:false, t:0, phoneCalled:false, handHygiene:0,
-  found:new Set(), wrong:new Map(), misses:0, hints:0, fallRisk:false, fallRiskFixed:false,
+  found:new Set(), wrong:new Map(), foundAt:new Map(), wrongAt:new Map(), fp:[], e5CueAt:null, misses:0, hints:0, fallRisk:false, fallRiskFixed:false,
   done:new Set(), log:[], lastMsg:'', hover:'', inXR:false
 };
 const vit = { hr:88, sbp:140, dbp:80, spo2:96, rr:18, temp:36.8, pain:6 };   // 시나리오 3-5 기준값 (0분)
@@ -5249,7 +5258,7 @@ function onSelect(o) {
   if (!id && o.userData.action) { o.userData.action(); return; }   // 체온계·전화기 등 사용하는 물건 (감점 없음)
   if (state.inXR) {                                                  // VR: 기존 방식(바로 지정)
     if (id) foundError(id);
-    else { state.misses++; renderList(); toast(`"${o.userData.label}"은(는) 이상이 없어 보입니다. (−2점)`, '', 1800); }
+    else { state.misses++; state.fp.push({ label:o.userData.label, t:state.t, reason:'(VR 선택)' }); renderList(); toast(`"${o.userData.label}"은(는) 이상이 없어 보입니다. (−2점)`, '', 1800); }
     return;
   }
   if (id && state.found.has(id)) { toast(ERR[id].id + ' 은(는) 이미 확인했습니다.', '', 1500); return; }
@@ -5487,12 +5496,13 @@ function judge(o, id, op) {
   if (id && op.ok) { foundError(id); return; }
   state.misses++;
   if (id) {
-    state.wrong.set(id, op.t);
+    state.wrong.set(id, op.t); state.wrongAt.set(id, state.t);
     feed('✘ ' + escapeHtml(o.userData.label) + ': 근거 오류 ("' + escapeHtml(op.t) + '")', 'alert');
     toast('판단 근거가 맞지 않아 이 오류는 인정되지 않습니다. (−2점)', 'alert', 2600);
     renderList();
     if (state.found.size + state.wrong.size === ERRORS.length) allErrorsResolved();
   } else {
+    state.fp.push({ label:o.userData.label, t:state.t, reason:op.t });      // 위양성 기록 (결과 화면 목록)
     feed('✘ ' + escapeHtml(o.userData.label) + ': 이상 없음 (오답)', 'alert');
     toast(`"${o.userData.label}"은(는) 이상이 없어 보입니다. (−2점)`, '', 1800);
     renderList();
@@ -5501,7 +5511,7 @@ function judge(o, id, op) {
 $('judgeClose').addEventListener('click', closeJudge);
 function foundError(id) {
   if (state.found.has(id)) { toast(ERR[id].id + ' 은(는) 이미 확인했습니다.', '', 1500); return; }
-  state.found.add(id);
+  state.found.add(id); state.foundAt.set(id, state.t);
   FIX[id]();
   tubesDirty = true;
   for (const [a, size] of anchorsOf(id)) putRing(a, makeRing(greenRing, size));
@@ -5676,6 +5686,7 @@ function evGuardianPCA() {
   if (!guardian.visible || state.found.has('E5')) return;
   guardianPoint = 6;
   guardianSay(GUARDIAN_PCA, 9);
+  state.e5CueAt = state.t;                               // 보고서 6-1(1): 구조 단서 뒤 E5 탐지는 50%만 인정
 }
 // PCA(E5) 미교정이면 3분 이후 1분 간격(3:40부터, 보호자 대사와 30초 엇갈리게)으로 통증 호소를 반복
 // 보고서 4-4 '분기: 구조 단서(5분)' — 통증 지속(NRS 7), 불안 호소 지속. 원인(PCA)은 먼저 말하지 않음(3-7)
@@ -5803,7 +5814,7 @@ function start() {
   stopVoice();
   state.practice = document.querySelector('input[name=mode]:checked').value === 'free';
   Object.assign(state, { phase:'running', t:0, misses:0, hints:0, fallRisk:false, fallRiskFixed:false, severeOn:false, painUnrest:false, bleedHold:null });
-  state.found.clear(); state.wrong.clear(); state.allResolved = false; state.rptNudgeAt = 0; closeJudge(); resetSbar(); state.done.clear(); state.log.length = 0;
+  state.found.clear(); state.wrong.clear(); state.foundAt.clear(); state.wrongAt.clear(); state.fp.length = 0; state.e5CueAt = null; state.allResolved = false; state.rptNudgeAt = 0; closeJudge(); resetSbar(); state.done.clear(); state.log.length = 0;
   placeGuardian(); bubble.visible = false; bubbleTTL = 0;   // 다시 시작해도 보호자는 처음부터 침대 옆에 서 있음
   doorSt.t = 0; doorSlide.userData.panel.position.z = 0; curtainSt.target = 0; guardianSayPending = null;
   $('feed').innerHTML = '';
@@ -5816,8 +5827,20 @@ function start() {
   patientSay(PATIENT_LINE.enter, 7, 1.8);                // 병실 진입 시 주 호소 (NRS 6)
 }
 
+/* ---------- 점수: 보고서 6-1 '오류 탐지 영역'을 사이트 8개 기준으로 자동 채점 (만점 70점) ----------
+   (1) 배점: 상 10점 · 중 5점. 근거를 맞게 골라야 인정(근거 오류 = 0점). 5분 구조 단서(보호자가 PCA를 가리킴) 뒤 E5 탐지는 50%
+   (4) 가산점: 5분(300초) 안에 고위험 오류 E2·E3·E5를 탐지·교정하면 각 +2, 최대 +6 (만점 70을 넘지 않음)
+   (5) 감점: 정상 항목을 오류로 고르거나 근거를 틀리면 1건 −2, 최대 −10
+   힌트 −3은 사이트 운영 규칙 (보고서에 규정 없음)
+   체크리스트(20점)와 사이트에 없는 오류(보고서 E8 spirometer · E10 NPO)는 관찰자가 따로 평가 */
+const W_MAX = ERRORS.reduce((a, e) => a + e.w, 0);                       // 70
+const BONUS_IDS = ['E2', 'E3', 'E5'], BONUS_SEC = 300, BONUS_MAX = 6, FP_MAX = 10;
+const errPts = e => !state.found.has(e.id) ? 0 : (e.id === 'E5' && state.e5CueAt != null && state.foundAt.get('E5') >= state.e5CueAt) ? e.w / 2 : e.w;
+const wEarned = () => ERRORS.reduce((a, e) => a + errPts(e), 0);
+const bonusPts = () => Math.min(BONUS_MAX, BONUS_IDS.filter(id => state.found.has(id) && state.foundAt.get(id) <= BONUS_SEC).length * 2);
+const fpPts = () => Math.min(FP_MAX, state.misses * 2);
 function calcScore() {
-  return Math.max(0, Math.round(state.found.size / ERRORS.length * 100) - state.misses * 2 - state.hints * 3);
+  return Math.max(0, Math.min(W_MAX, wEarned() + bonusPts()) - fpPts() - state.hints * 3);
 }
 // 오류 8개를 모두 판단했을 때: SBAR 보고를 아직 안 했으면 바로 끝내지 않고 전화기로 보고하도록 유도 (보고 완료 또는 제한시간 중 먼저 오는 쪽에서 종료)
 function allErrorsResolved() {
@@ -5837,13 +5860,16 @@ function end(reason) {
   for (const e of ERRORS) if (!state.found.has(e.id)) addHint(e.id, 3600, true);
   const score = calcScore();
   $('endTitle').textContent = reason === 'complete' ? (state.found.size === ERRORS.length ? '🎉 오류 8개를 모두 찾았습니다!' : '모든 오류에 대한 판단을 마쳤습니다') : reason === 'timeout' ? '⏰ Time-out (10분 종료)' : '결과';
-  $('endScore').textContent = score + '점';
+  $('endScore').innerHTML = score + '<small> / ' + W_MAX + '점</small>';
   const chip = (t, k = '') => `<span class="chip ${k}">${t}</span>`;
   $('endSummary').innerHTML =
     chip(`발견 ${state.found.size}/${ERRORS.length}`, state.found.size === ERRORS.length ? 'good' : '') +
-    chip(`근거 오류 ${state.wrong.size}`, state.wrong.size ? 'bad' : '') +
-    chip(`오답 ${state.misses}`, state.misses ? 'bad' : '') +
-    chip(`힌트 ${state.hints}`) +
+    chip(`식별률 ${Math.round(state.found.size / ERRORS.length * 100)}%`, state.found.size / ERRORS.length >= 0.8 ? 'good' : 'bad') +
+    chip(`고위험(E2·E3·E5·E6) ${['E2','E3','E5','E6'].filter(i => state.found.has(i)).length}/4`, ['E2','E3','E5','E6'].every(i => state.found.has(i)) ? 'good' : 'bad') +
+    chip(`탐지 ${wEarned()}/${W_MAX}`) +
+    (bonusPts() ? chip(`가산 +${bonusPts()}`, 'good') : '') +
+    chip(`오답·근거 오류 ${state.misses}건 −${fpPts()}${state.misses * 2 > FP_MAX ? ' (상한)' : ''}`, state.misses ? 'bad' : '') +
+    (state.hints ? chip(`힌트 −${state.hints * 3}`, 'bad') : chip('힌트 0')) +
     chip(state.handHygiene ? `손 위생 ${state.handHygiene}회` : '손 위생 안 함', state.handHygiene ? 'good' : 'bad') +
     (state.practice ? '' : chip('소요 ' + fmt(Math.min(LIMIT, state.t))));
   // 한 줄 요약 + 누르면 펼쳐지는 상세
@@ -5857,8 +5883,17 @@ function end(reason) {
   const ordered = [...ERRORS].sort((a, b) => state.found.has(a.id) - state.found.has(b.id));   // 놓친 것 먼저
   for (const e of ordered) {
     const ok = state.found.has(e.id), wr = state.wrong.get(e.id);
-    box.appendChild(row(ok, e.id + ' ' + SHORT[e.id], ok ? '찾음' : wr ? '근거 오류' : '놓침',
+    const tm = ok ? fmt(state.foundAt.get(e.id)) : wr ? fmt(state.wrongAt.get(e.id)) : '';
+    const half = ok && errPts(e) < e.w, bon = ok && BONUS_IDS.includes(e.id) && state.foundAt.get(e.id) <= BONUS_SEC;
+    box.appendChild(row(ok, e.id + ' ' + SHORT[e.id], (e.w === 10 ? '상 ' : '중 ') + errPts(e) + '/' + e.w + '점' + (bon ? ' +2' : '') + ' · ' + (ok ? tm + (half ? ' 찾음(단서 후 50%)' : ' 찾음') : wr ? tm + ' 근거 오류' : '놓침'),
       (wr ? '<div class="wr">고른 근거: ' + escapeHtml(wr) + '</div>' : '') + e.why));
+  }
+  {                                               // 위양성 목록: 시각 · 물체 · 고른 근거
+    const fpBox = $('endFp');
+    fpBox.innerHTML = state.fp.length
+      ? '<table class="fpt"><tr><th>시각</th><th>고른 물체</th><th>고른 근거</th></tr>' +
+        state.fp.map(f => `<tr><td>${fmt(f.t)}</td><td>${escapeHtml(f.label)}</td><td>${escapeHtml(f.reason)}</td></tr>`).join('') + '</table>'
+      : '<div class="fpnone">없음 — 정상 항목을 오류로 고르지 않았습니다.</div>';
   }
   const ex = $('endExtra'); ex.innerHTML = '';
   {                                               // SBAR 보고 결과 (체크리스트 C10)
@@ -5891,8 +5926,8 @@ function end(reason) {
     const li = document.createElement('li'); li.textContent = (l.stamp ? '[' + l.stamp + '] ' : '') + t; ef.appendChild(li);
   }
   try {
-    const best = Number(localStorage.getItem('roe3d_best') || 0);
-    if (score > best) { localStorage.setItem('roe3d_best', score); $('endSummary').insertAdjacentHTML('beforeend', '<span class="chip good">🏆 최고 기록</span>'); }
+    const best = Number(localStorage.getItem('roe3d_best70') || 0);
+    if (score > best) { localStorage.setItem('roe3d_best70', score); $('endSummary').insertAdjacentHTML('beforeend', '<span class="chip good">🏆 최고 기록</span>'); }
   } catch (_) {}
   state.lastMsg = `종료 · ${score}점 (발견 ${state.found.size}/${ERRORS.length})`;
   $('endOv').hidden = false;
