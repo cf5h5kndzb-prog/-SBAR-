@@ -2260,7 +2260,7 @@ const headGroup = new THREE.Group();
 headGroup.position.copy(HINGE);
 bed.add(headGroup);
 const headMattress = add(headGroup, B(0.9, 0.14, 1.1), mattressMat, 0, -0.07, -0.55);
-tag(headMattress, '침상 머리 쪽', () => `침상 머리 각도 ${hobDeg}°`);   // E7은 침대 조절 리모컨을 눌러 찾음
+tag(headMattress, '침상 머리 쪽', () => `침상 머리 각도 ${hobDeg}°`, 'E7');   // E7: 침상 머리(매트리스·베개) · 리모컨 · 이름판 어느 쪽을 눌러도 찾음
 
 // 환자
 const gownMat = mat(0xcfe8ef);
@@ -2286,7 +2286,7 @@ const pillow = group(headGroup, 0, 0.05, -0.98);
   const pm = new THREE.Mesh(superEllipsoid(0.27, 0.19, 0.05, 0.42, 0.32), new THREE.MeshStandardMaterial({ color:0xfdfdfb, roughness:0.95 }));
   pm.castShadow = true; pm.receiveShadow = true; pillow.add(pm);
 }
-tag(pillow, '베개', '');
+tag(pillow, '침상 머리 쪽 (베개)', () => `침상 머리 각도 ${hobDeg}°`, 'E7');
 const head = add(headGroup, SPH(0.115), skinMat, 0, 0.2, -0.96);
 tag(head, '환자 (나예민)', () => `통증 NRS ${vit.pain}/10`);
 const hair = add(headGroup, SPH(0.122), mat(0xbdbdbd), 0, 0.185, -0.995);
