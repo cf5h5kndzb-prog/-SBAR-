@@ -105,6 +105,7 @@
   @media (max-width:640px){.sgrid{grid-template-columns:1fr 1fr}.modes{grid-template-columns:1fr}.mission b{font-size:15px}}
   .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   .score{font-size:40px;font-weight:800;color:var(--brand);margin:2px 0}
+  .score small{font-size:18px;font-weight:600;color:var(--muted)}
   .res{border-left:4px solid var(--ok);padding:6px 10px;margin:8px 0;background:#f7fbf9;border-radius:4px;font-size:14px}
   .res.miss{border-left-color:var(--danger);background:#fff5f5}
   .res b{display:block}
@@ -275,7 +276,7 @@
     <div class="mission">
       <div><b>10분</b><small>제한시간</small></div>
       <div><b>오류 8개</b><small>클릭 → 판단 근거 선택</small></div>
-      <div><b>−2 / −3</b><small>오답·틀린 근거 / 힌트</small></div>
+      <div><b>70점</b><small>상 10 · 중 5 · 오답 −2(최대 −10) · 힌트 −3</small></div>
     </div>
 
     <div class="modes">
@@ -303,7 +304,7 @@
     <div class="sec">오류 8개 <small>항목을 누르면 근거가 펼쳐집니다</small></div>
     <div id="endList" class="rgrid"></div>
     <div id="endExtra" class="rgrid"></div>
-    <div class="sec">정상인데 오류로 고른 것 <small>위양성 · 1건당 −2점</small></div>
+    <div class="sec">정상인데 오류로 고른 것 <small>위양성 · 1건당 −2점 (근거 오류 포함 최대 −10점)</small></div>
     <div id="endFp"></div>
     <div class="sec">디브리핑 <small>정답보다 생각의 과정을 나눠 보세요</small></div>
     <div id="debrief" class="daa"></div>
@@ -511,7 +512,7 @@ function debriefQs() {
    ============================================================ */
 const state = {
   phase:'idle', practice:false, t:0, phoneCalled:false, handHygiene:0,
-  found:new Set(), wrong:new Map(), foundAt:new Map(), wrongAt:new Map(), fp:[], misses:0, hints:0, fallRisk:false, fallRiskFixed:false,
+  found:new Set(), wrong:new Map(), foundAt:new Map(), wrongAt:new Map(), fp:[], e5CueAt:null, misses:0, hints:0, fallRisk:false, fallRiskFixed:false,
   done:new Set(), log:[], lastMsg:'', hover:'', inXR:false
 };
 const vit = { hr:88, sbp:140, dbp:80, spo2:96, rr:18, temp:36.8, pain:6 };   // 시나리오 3-5 기준값 (0분)
@@ -5685,6 +5686,7 @@ function evGuardianPCA() {
   if (!guardian.visible || state.found.has('E5')) return;
   guardianPoint = 6;
   guardianSay(GUARDIAN_PCA, 9);
+  state.e5CueAt = state.t;                               // 보고서 6-1(1): 구조 단서 뒤 E5 탐지는 50%만 인정
 }
 // PCA(E5) 미교정이면 3분 이후 1분 간격(3:40부터, 보호자 대사와 30초 엇갈리게)으로 통증 호소를 반복
 // 보고서 4-4 '분기: 구조 단서(5분)' — 통증 지속(NRS 7), 불안 호소 지속. 원인(PCA)은 먼저 말하지 않음(3-7)
@@ -5812,7 +5814,7 @@ function start() {
   stopVoice();
   state.practice = document.querySelector('input[name=mode]:checked').value === 'free';
   Object.assign(state, { phase:'running', t:0, misses:0, hints:0, fallRisk:false, fallRiskFixed:false, severeOn:false, painUnrest:false, bleedHold:null });
-  state.found.clear(); state.wrong.clear(); state.foundAt.clear(); state.wrongAt.clear(); state.fp.length = 0; state.allResolved = false; state.rptNudgeAt = 0; closeJudge(); resetSbar(); state.done.clear(); state.log.length = 0;
+  state.found.clear(); state.wrong.clear(); state.foundAt.clear(); state.wrongAt.clear(); state.fp.length = 0; state.e5CueAt = null; state.allResolved = false; state.rptNudgeAt = 0; closeJudge(); resetSbar(); state.done.clear(); state.log.length = 0;
   placeGuardian(); bubble.visible = false; bubbleTTL = 0;   // 다시 시작해도 보호자는 처음부터 침대 옆에 서 있음
   doorSt.t = 0; doorSlide.userData.panel.position.z = 0; curtainSt.target = 0; guardianSayPending = null;
   $('feed').innerHTML = '';
@@ -5825,11 +5827,20 @@ function start() {
   patientSay(PATIENT_LINE.enter, 7, 1.8);                // 병실 진입 시 주 호소 (NRS 6)
 }
 
-// 위해도 가중: 찾은 오류 배점 합 ÷ 전체 배점(70) × 100, 감점은 그대로
-const W_MAX = ERRORS.reduce((a, e) => a + e.w, 0);
-const wEarned = () => ERRORS.reduce((a, e) => a + (state.found.has(e.id) ? e.w : 0), 0);
+/* ---------- 점수: 보고서 6-1 '오류 탐지 영역'을 사이트 8개 기준으로 자동 채점 (만점 70점) ----------
+   (1) 배점: 상 10점 · 중 5점. 근거를 맞게 골라야 인정(근거 오류 = 0점). 5분 구조 단서(보호자가 PCA를 가리킴) 뒤 E5 탐지는 50%
+   (4) 가산점: 5분(300초) 안에 고위험 오류 E2·E3·E5를 탐지·교정하면 각 +2, 최대 +6 (만점 70을 넘지 않음)
+   (5) 감점: 정상 항목을 오류로 고르거나 근거를 틀리면 1건 −2, 최대 −10
+   힌트 −3은 사이트 운영 규칙 (보고서에 규정 없음)
+   체크리스트(20점)와 사이트에 없는 오류(보고서 E8 spirometer · E10 NPO)는 관찰자가 따로 평가 */
+const W_MAX = ERRORS.reduce((a, e) => a + e.w, 0);                       // 70
+const BONUS_IDS = ['E2', 'E3', 'E5'], BONUS_SEC = 300, BONUS_MAX = 6, FP_MAX = 10;
+const errPts = e => !state.found.has(e.id) ? 0 : (e.id === 'E5' && state.e5CueAt != null && state.foundAt.get('E5') >= state.e5CueAt) ? e.w / 2 : e.w;
+const wEarned = () => ERRORS.reduce((a, e) => a + errPts(e), 0);
+const bonusPts = () => Math.min(BONUS_MAX, BONUS_IDS.filter(id => state.found.has(id) && state.foundAt.get(id) <= BONUS_SEC).length * 2);
+const fpPts = () => Math.min(FP_MAX, state.misses * 2);
 function calcScore() {
-  return Math.max(0, Math.round(wEarned() / W_MAX * 100) - state.misses * 2 - state.hints * 3);
+  return Math.max(0, Math.min(W_MAX, wEarned() + bonusPts()) - fpPts() - state.hints * 3);
 }
 // 오류 8개를 모두 판단했을 때: SBAR 보고를 아직 안 했으면 바로 끝내지 않고 전화기로 보고하도록 유도 (보고 완료 또는 제한시간 중 먼저 오는 쪽에서 종료)
 function allErrorsResolved() {
@@ -5849,14 +5860,16 @@ function end(reason) {
   for (const e of ERRORS) if (!state.found.has(e.id)) addHint(e.id, 3600, true);
   const score = calcScore();
   $('endTitle').textContent = reason === 'complete' ? (state.found.size === ERRORS.length ? '🎉 오류 8개를 모두 찾았습니다!' : '모든 오류에 대한 판단을 마쳤습니다') : reason === 'timeout' ? '⏰ Time-out (10분 종료)' : '결과';
-  $('endScore').textContent = score + '점';
+  $('endScore').innerHTML = score + '<small> / ' + W_MAX + '점</small>';
   const chip = (t, k = '') => `<span class="chip ${k}">${t}</span>`;
   $('endSummary').innerHTML =
     chip(`발견 ${state.found.size}/${ERRORS.length}`, state.found.size === ERRORS.length ? 'good' : '') +
-    chip(`오류 점수 ${wEarned()}/${W_MAX} (위해도 가중)`) +
-    chip(`근거 오류 ${state.wrong.size}`, state.wrong.size ? 'bad' : '') +
-    chip(`오답 ${state.misses}`, state.misses ? 'bad' : '') +
-    chip(`힌트 ${state.hints}`) +
+    chip(`식별률 ${Math.round(state.found.size / ERRORS.length * 100)}%`, state.found.size / ERRORS.length >= 0.8 ? 'good' : 'bad') +
+    chip(`고위험(E2·E3·E5·E6) ${['E2','E3','E5','E6'].filter(i => state.found.has(i)).length}/4`, ['E2','E3','E5','E6'].every(i => state.found.has(i)) ? 'good' : 'bad') +
+    chip(`탐지 ${wEarned()}/${W_MAX}`) +
+    (bonusPts() ? chip(`가산 +${bonusPts()}`, 'good') : '') +
+    chip(`오답·근거 오류 ${state.misses}건 −${fpPts()}${state.misses * 2 > FP_MAX ? ' (상한)' : ''}`, state.misses ? 'bad' : '') +
+    (state.hints ? chip(`힌트 −${state.hints * 3}`, 'bad') : chip('힌트 0')) +
     chip(state.handHygiene ? `손 위생 ${state.handHygiene}회` : '손 위생 안 함', state.handHygiene ? 'good' : 'bad') +
     (state.practice ? '' : chip('소요 ' + fmt(Math.min(LIMIT, state.t))));
   // 한 줄 요약 + 누르면 펼쳐지는 상세
@@ -5871,7 +5884,8 @@ function end(reason) {
   for (const e of ordered) {
     const ok = state.found.has(e.id), wr = state.wrong.get(e.id);
     const tm = ok ? fmt(state.foundAt.get(e.id)) : wr ? fmt(state.wrongAt.get(e.id)) : '';
-    box.appendChild(row(ok, e.id + ' ' + SHORT[e.id], (e.w === 10 ? '상 ' : '중 ') + (ok ? e.w : 0) + '/' + e.w + '점 · ' + (ok ? tm + ' 찾음' : wr ? tm + ' 근거 오류' : '놓침'),
+    const half = ok && errPts(e) < e.w, bon = ok && BONUS_IDS.includes(e.id) && state.foundAt.get(e.id) <= BONUS_SEC;
+    box.appendChild(row(ok, e.id + ' ' + SHORT[e.id], (e.w === 10 ? '상 ' : '중 ') + errPts(e) + '/' + e.w + '점' + (bon ? ' +2' : '') + ' · ' + (ok ? tm + (half ? ' 찾음(단서 후 50%)' : ' 찾음') : wr ? tm + ' 근거 오류' : '놓침'),
       (wr ? '<div class="wr">고른 근거: ' + escapeHtml(wr) + '</div>' : '') + e.why));
   }
   {                                               // 위양성 목록: 시각 · 물체 · 고른 근거
@@ -5912,8 +5926,8 @@ function end(reason) {
     const li = document.createElement('li'); li.textContent = (l.stamp ? '[' + l.stamp + '] ' : '') + t; ef.appendChild(li);
   }
   try {
-    const best = Number(localStorage.getItem('roe3d_best') || 0);
-    if (score > best) { localStorage.setItem('roe3d_best', score); $('endSummary').insertAdjacentHTML('beforeend', '<span class="chip good">🏆 최고 기록</span>'); }
+    const best = Number(localStorage.getItem('roe3d_best70') || 0);
+    if (score > best) { localStorage.setItem('roe3d_best70', score); $('endSummary').insertAdjacentHTML('beforeend', '<span class="chip good">🏆 최고 기록</span>'); }
   } catch (_) {}
   state.lastMsg = `종료 · ${score}점 (발견 ${state.found.size}/${ERRORS.length})`;
   $('endOv').hidden = false;
