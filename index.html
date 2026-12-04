@@ -5378,7 +5378,10 @@ function buildSbar() {
       }
       fs.appendChild(g);
     }
-    shuffle(q.opts.map((o, i) => i)).forEach(i => {
+    // 순서: 환자 이름 확인 보기(정답·오답)를 맨 위에 두고 나머지를 아래에 (S 칸: 말하는 순서대로 고를 수 있게). 각 묶음 안에서는 섞음
+    const idx = shuffle(q.opts.map((o, i) => i));
+    const isId = i => q.opts[i].req === 'id' || q.opts[i].ask === 'id';
+    [...idx.filter(isId), ...idx.filter(i => !isId(i))].forEach(i => {
       const o = q.opts[i];
       const l = document.createElement('label'); l.className = 'opt';
       l.innerHTML = '<input type="checkbox" data-sec="' + sec + '" data-i="' + i + '"><span>' + escapeHtml(o.t) + '</span>';
