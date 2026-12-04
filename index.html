@@ -276,7 +276,7 @@
     <div class="mission">
       <div><b>10분</b><small>제한시간</small></div>
       <div><b>오류 8개</b><small>클릭 → 판단 근거 선택</small></div>
-      <div><b>70점</b><small>상 10 · 중 5 · 오답 −2(최대 −10) · 힌트 −3</small></div>
+      <div><b>100점</b><small>상 10 · 중 5 (70→100 환산) · 오답 −2(최대 −10) · 힌트 −3</small></div>
     </div>
 
     <div class="modes">
@@ -4995,7 +4995,7 @@ function makeRing(tex, size) {
 }
 const ANCHOR = {
   E1: [bandG, 0.22], E2: [dressG, 0.3], E3: [bulb, 0.26], E4: [ivPump, 0.42],
-  E5: [pcaPump, 0.4], E6: [cuff, 0.3], E7: [bedRemote, 0.3], E8: [railR, 0.7]
+  E5: [pcaPump, 0.4], E6: [cuff, 0.3], E7: [bedRemote, 0.3], E8: [railR, 0.32]   // 3-way를 가리지 않게 작게
 };
 // 동그라미를 함께 띄울 추가 위치 (E5: PCA 펌프 + 3-way)
 const ANCHOR_EXTRA = { E5: [[threeWay, 0.18]], E7: [[hobPlate, 0.36]] };
@@ -5827,7 +5827,7 @@ function start() {
   patientSay(PATIENT_LINE.enter, 7, 1.8);                // 병실 진입 시 주 호소 (NRS 6)
 }
 
-/* ---------- 점수: 보고서 6-1 '오류 탐지 영역'을 사이트 8개 기준으로 자동 채점 (만점 70점) ----------
+/* ---------- 점수: 보고서 6-1 '오류 탐지 영역'을 사이트 8개 기준으로 자동 채점 (탐지 70점 → 100점 환산) ----------
    (1) 배점: 상 10점 · 중 5점. 근거를 맞게 골라야 인정(근거 오류 = 0점). 5분 구조 단서(보호자가 PCA를 가리킴) 뒤 E5 탐지는 50%
    (4) 가산점: 5분(300초) 안에 고위험 오류 E2·E3·E5를 탐지·교정하면 각 +2, 최대 +6 (만점 70을 넘지 않음)
    (5) 감점: 정상 항목을 오류로 고르거나 근거를 틀리면 1건 −2, 최대 −10
@@ -5839,8 +5839,10 @@ const errPts = e => !state.found.has(e.id) ? 0 : (e.id === 'E5' && state.e5CueAt
 const wEarned = () => ERRORS.reduce((a, e) => a + errPts(e), 0);
 const bonusPts = () => Math.min(BONUS_MAX, BONUS_IDS.filter(id => state.found.has(id) && state.foundAt.get(id) <= BONUS_SEC).length * 2);
 const fpPts = () => Math.min(FP_MAX, state.misses * 2);
+// 100점 환산 (2026-12-04): 탐지 점수(70점 만점)를 100점으로 환산한 뒤 가산점(+2, 최대 +6)·감점(−2, 최대 −10)·힌트(−3)는 그대로 더하고 뺌, 0~100점
+const detect100 = () => Math.round(wEarned() / W_MAX * 100);
 function calcScore() {
-  return Math.max(0, Math.min(W_MAX, wEarned() + bonusPts()) - fpPts() - state.hints * 3);
+  return Math.max(0, Math.min(100, detect100() + bonusPts()) - fpPts() - state.hints * 3);
 }
 // 오류 8개를 모두 판단했을 때: SBAR 보고를 아직 안 했으면 바로 끝내지 않고 전화기로 보고하도록 유도 (보고 완료 또는 제한시간 중 먼저 오는 쪽에서 종료)
 function allErrorsResolved() {
@@ -5860,13 +5862,13 @@ function end(reason) {
   for (const e of ERRORS) if (!state.found.has(e.id)) addHint(e.id, 3600, true);
   const score = calcScore();
   $('endTitle').textContent = reason === 'complete' ? (state.found.size === ERRORS.length ? '🎉 오류 8개를 모두 찾았습니다!' : '모든 오류에 대한 판단을 마쳤습니다') : reason === 'timeout' ? '⏰ Time-out (10분 종료)' : '결과';
-  $('endScore').innerHTML = score + '<small> / ' + W_MAX + '점</small>';
+  $('endScore').innerHTML = score + '<small> / 100점</small>';
   const chip = (t, k = '') => `<span class="chip ${k}">${t}</span>`;
   $('endSummary').innerHTML =
     chip(`발견 ${state.found.size}/${ERRORS.length}`, state.found.size === ERRORS.length ? 'good' : '') +
     chip(`식별률 ${Math.round(state.found.size / ERRORS.length * 100)}%`, state.found.size / ERRORS.length >= 0.8 ? 'good' : 'bad') +
     chip(`고위험(E2·E3·E5·E6) ${['E2','E3','E5','E6'].filter(i => state.found.has(i)).length}/4`, ['E2','E3','E5','E6'].every(i => state.found.has(i)) ? 'good' : 'bad') +
-    chip(`탐지 ${wEarned()}/${W_MAX}`) +
+    chip(`탐지 ${wEarned()}/${W_MAX} → ${detect100()}점`) +
     (bonusPts() ? chip(`가산 +${bonusPts()}`, 'good') : '') +
     chip(`오답·근거 오류 ${state.misses}건 −${fpPts()}${state.misses * 2 > FP_MAX ? ' (상한)' : ''}`, state.misses ? 'bad' : '') +
     (state.hints ? chip(`힌트 −${state.hints * 3}`, 'bad') : chip('힌트 0')) +
@@ -5926,8 +5928,8 @@ function end(reason) {
     const li = document.createElement('li'); li.textContent = (l.stamp ? '[' + l.stamp + '] ' : '') + t; ef.appendChild(li);
   }
   try {
-    const best = Number(localStorage.getItem('roe3d_best70') || 0);
-    if (score > best) { localStorage.setItem('roe3d_best70', score); $('endSummary').insertAdjacentHTML('beforeend', '<span class="chip good">🏆 최고 기록</span>'); }
+    const best = Number(localStorage.getItem('roe3d_best100') || 0);
+    if (score > best) { localStorage.setItem('roe3d_best100', score); $('endSummary').insertAdjacentHTML('beforeend', '<span class="chip good">🏆 최고 기록</span>'); }
   } catch (_) {}
   state.lastMsg = `종료 · ${score}점 (발견 ${state.found.size}/${ERRORS.length})`;
   $('endOv').hidden = false;
