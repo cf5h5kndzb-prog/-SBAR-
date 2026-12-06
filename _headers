@@ -1,0 +1,6 @@
+# Cloudflare 정적 파일 응답 헤더 (2026-12-06)
+# 휴대폰 브라우저가 예전 페이지를 저장해 두고 보여주지 않도록, 페이지(HTML)는 열 때마다 새 버전이 있는지 확인하게 함
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
