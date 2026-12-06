@@ -4417,7 +4417,8 @@ const PATIENT_LINE = {
   getUp:'아이고… 어지럽고 너무 아파요… 벨이 어디 갔지…'  // 8분 출혈 미조치: 콜벨을 찾아 침대 밖으로 손을 뻗음 (낙상 위험 행동)
 };
 let pBubbleText = PATIENT_LINE.enter;
-const pBubbleTex = canvasTex(640, 220, (g, w) => drawBubble(g, w, '😣 ' + pBubbleText, '#c2185b'));
+let pBubbleIcon = '😣';
+const pBubbleTex = canvasTex(640, 220, (g, w) => drawBubble(g, w, pBubbleIcon + ' ' + pBubbleText, '#c2185b'));
 const pBubble = new THREE.Sprite(new THREE.SpriteMaterial({ map:pBubbleTex, depthTest:false }));
 pBubble.scale.set(0.85, 0.292, 1);
 pBubble.position.set(0, 0.2, -0.95);          // 환자 머리 위 침대 머리판 높이 (침상 머리 각도를 따라 움직임)
@@ -5520,7 +5521,7 @@ function foundError(id) {
   const e = ERR[id];
   toast(`✔ ${e.id} ${e.title}\n${e.fix}`, 'good', 3800);
   feed(`✔ ${e.id} ${e.title}`, 'good');
-  if (id === 'E5') patientSay(PATIENT_LINE.pcaFixed, 7, 1.5);   // PCA 교정 후 반응
+  if (id === 'E5') { patientSay(PATIENT_LINE.pcaFixed, 7, 1.5); patientNRS(4, 7, 1.5); }   // PCA 교정 후 반응 + 머리 위 NRS 4
   if (id === 'E8' && state.fallRisk) {                          // 낙상 위험 상황에서 대응
     state.fallRiskFixed = true;
     feed('✔ 낙상 위험 상황 대응: 난간을 올리고 콜벨을 손 닿는 곳에 두었습니다.', 'good');
@@ -5659,11 +5660,19 @@ function patientSay(text, ttl = 7, delay = 0) {
   setTimeout(() => {
     if (state.phase !== 'running') return;
     if (!VOICE_FILES[text]) {                         // 녹음된 대사는 말풍선 없이 목소리만, 녹음이 없는 대사만 말풍선 표시
-      pBubbleText = text; paint(pBubbleTex);
+      pBubbleText = text; pBubbleIcon = '😣'; paint(pBubbleTex);
       pBubble.visible = true; pBubbleTTL = ttl;
     }
     feed('환자: "' + text + '"', 'alert');
     speak(text, { female:true, pitch:0.75, rate:0.82 });
+  }, delay * 1000);
+}
+// 환자 머리 위에 통증 점수만 말풍선으로 (대사·음성 없음): 보호자 첫 질문(2분) NRS 6, PCA 교정 후 NRS 4
+function patientNRS(n, ttl = 7, delay = 0) {
+  setTimeout(() => {
+    if (state.phase !== 'running') return;
+    pBubbleText = `통증 NRS ${n}점`; pBubbleIcon = n >= 6 ? '😣' : '🙂'; paint(pBubbleTex);
+    pBubble.visible = true; pBubbleTTL = ttl;
   }, delay * 1000);
 }
 // 보호자가 말하기: 말풍선 + 음성 + 기록
@@ -6074,7 +6083,7 @@ function frame() {
   }
   if (guardianSayPending && guardian.visible) {                   // 환자 옆에 도착한 뒤 2초 후 대사
     if (guardianWalk >= 1) guardianSayPending.t += dt;
-    if (guardianSayPending.t >= 2.0) { const tx = guardianSayPending.text; guardianSayPending = null; if (!state.found.has('E5')) guardianSay(tx, 10); }
+    if (guardianSayPending.t >= 2.0) { const tx = guardianSayPending.text; guardianSayPending = null; if (!state.found.has('E5')) { guardianSay(tx, 10); patientNRS(6, 8); } }   // 보호자 첫 질문 때 환자 머리 위 NRS 6
   }
   // 환자가 몸부림치면(통증·출혈 악화) 보호자가 Lt. 난간 쪽 환자 가까이로 다가가, 상체를 숙이고 고개를 기울여 안쓰럽게 내려다봄. 잠잠해지면 원래 자리로 돌아감
   gState.moving = false;
