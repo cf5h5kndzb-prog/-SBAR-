@@ -5840,17 +5840,17 @@ function start() {
 
 /* ---------- 점수: 보고서 6-1 '오류 탐지 영역'을 사이트 8개 기준으로 자동 채점 (탐지 70점 → 100점 환산) ----------
    (1) 배점: 상 10점 · 중 5점. 근거를 맞게 골라야 인정(근거 오류 = 0점). 5분 구조 단서(보호자가 PCA를 가리킴) 뒤 E5 탐지는 50%
-   (4) 가산점: 5분(300초) 안에 고위험 오류 E2·E3·E5를 탐지·교정하면 각 +2, 최대 +6 (만점 70을 넘지 않음)
+   (4) 가산점: 없음 (2026-12-06 삭제 · 총점이 100점을 넘지 않도록 함)
    (5) 감점: 정상 항목을 오류로 고르거나 근거를 틀리면 1건 −2, 최대 −10
    힌트 −3은 사이트 운영 규칙 (보고서에 규정 없음)
    체크리스트(20점)와 사이트에 없는 오류(보고서 E8 spirometer · E10 NPO)는 관찰자가 따로 평가 */
 const W_MAX = ERRORS.reduce((a, e) => a + e.w, 0);                       // 70
-const BONUS_IDS = ['E2', 'E3', 'E5'], BONUS_SEC = 300, BONUS_MAX = 6, FP_MAX = 10;
+const BONUS_IDS = [], BONUS_SEC = 300, BONUS_MAX = 0, FP_MAX = 10;   // 가산점 삭제 (2026-12-06)
 const errPts = e => !state.found.has(e.id) ? 0 : (e.id === 'E5' && state.e5CueAt != null && state.foundAt.get('E5') >= state.e5CueAt) ? e.w / 2 : e.w;
 const wEarned = () => ERRORS.reduce((a, e) => a + errPts(e), 0);
 const bonusPts = () => Math.min(BONUS_MAX, BONUS_IDS.filter(id => state.found.has(id) && state.foundAt.get(id) <= BONUS_SEC).length * 2);
 const fpPts = () => Math.min(FP_MAX, state.misses * 2);
-// 100점 환산 (2026-12-04): 탐지 점수(70점 만점)를 100점으로 환산한 뒤 가산점(+2, 최대 +6)·감점(−2, 최대 −10)·힌트(−3)는 그대로 더하고 뺌, 0~100점
+// 100점 환산 (2026-12-04): 탐지 점수(70점 만점)를 100점으로 환산한 뒤 감점(−2, 최대 −10)·힌트(−3)를 뺌, 0~100점 (가산점은 2026-12-06 삭제)
 const detect100 = () => Math.round(wEarned() / W_MAX * 100);
 function calcScore() {
   return Math.max(0, Math.min(100, detect100() + bonusPts()) - fpPts() - state.hints * 3);
