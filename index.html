@@ -213,7 +213,7 @@
     <summary>인계 내용 (SBAR)</summary>
     <p><b>S</b> 나예민(60세 여), 복강경 담낭절제술 당일. 병실 입실 후 활력징후 안정.</p>
     <p><b>B</b> 담낭결석, 전신마취 수술. 우상복부 JP 1개, Rt. 손목 IV, PCA 사용. 수술 후 HOB 30° 유지, NPO 유지 중. Lt. 유방절제술(액와 림프절 절제) 과거력으로 Lt. arm save. 알레르기 없음.</p>
-    <p><b>A</b> 통증 NRS 4, 낙상 고위험.</p>
+    <p><b>A</b> 통증 NRS 6, 낙상 고위험.</p>
     <p><b>R</b> 병실을 둘러보며 안전을 확인하고, 이상이 있으면 바로 조치·보고.</p>
   </details>
   <h2>찾은 오류</h2>
@@ -245,7 +245,7 @@
     <div class="r"><span id="sbarClock">0:00</span><button id="sbarClose">닫기</button></div>
   </div>
   <div class="sbody">
-    <div class="jnote">담당의에게 보고할 내용을 단계별로 고르고, 활력징후·통증은 <b>지금 모니터와 환자 관찰로 확인한 값</b>을 고르고, JP 배액량은 직접 입력하세요. 1분 이내 보고를 목표로 합니다.</div>
+    <div class="jnote">담당의에게 보고할 내용을 단계별로 고르고, 활력징후·통증은 <b>지금 모니터와 환자 관찰로 확인한 값</b>을 고르고, JP 배액량은 직접 입력하세요. 제한시간 10분 안에 보고를 마칩니다.</div>
     <div id="sbarForm"></div>
     <div class="doc" id="sbarDoc" hidden></div>
   </div>
@@ -266,7 +266,7 @@
     </div>
 
     <div class="sgrid">
-      <div class="sb"><h4>상황</h4><ul><li>입실 후 활력징후 안정</li><li>통증 NRS 4</li><li class="rd">낙상 고위험</li></ul></div>
+      <div class="sb"><h4>상황</h4><ul><li>입실 후 활력징후 안정</li><li>통증 NRS 6</li><li class="rd">낙상 고위험</li></ul></div>
       <div class="sb"><h4>라인 · 배액</h4><ul><li>Rt. 손목 IV</li><li>PCA 사용 중</li><li>우상복부 JP 1개</li></ul></div>
       <div class="sb"><h4>처방</h4><ul><li>HOB 30° 유지</li><li>NPO 유지</li><li>JP bulb 압축 유지</li></ul></div>
       <div class="sb warn"><h4>⚠ 과거력 · 환자정보</h4><ul><li><b>Lt. arm save</b><small>Lt. 유방절제술 · 액와 림프절 절제</small></li><li>알레르기 없음</li></ul></div>
@@ -477,7 +477,7 @@ const SHORT = {
 // 디브리핑: DAA(서술-분석-적용) 3단계, 단계마다 한 질문. 학습자 결과에 따라 질문이 바뀜 (위에서부터 먼저 맞는 조건 하나)
 //  서술: 낙상 위험 미대응 → 오류 0개 발견 → 기본
 //  분석: E2(출혈) 놓침 → 근거 오류 → 다른 오류 놓침 → 정상 물체 오답 → 모두 정확(우선순위)
-//  적용: SBAR 안 함 → SBAR 미완료 → SBAR 1분 초과 → 손 위생 안 함 → 기본
+//  적용: SBAR 안 함 → SBAR 미완료 → 손 위생 안 함 → 기본 (SBAR 1분 기준은 2026-12-08 삭제 · 10분 제한시간 안에 보고)
 // 반환: [단계, 질문, 질문이 나온 이유]
 function debriefQs() {
   const missed = ERRORS.filter(e => !state.found.has(e.id) && !state.wrong.has(e.id));
@@ -500,7 +500,6 @@ function debriefQs() {
   let p;
   if (!sbar.done && !sbar.tries) p = ['출혈이 의심될 때, 담당의에게 첫 문장을 어떻게 말하겠어요?', 'SBAR 보고 안 함'];
   else if (!sbar.done) p = ['담당의가 되물은 내용을 다음 보고에는 어떻게 담겠어요?', 'SBAR 보고 미완료'];
-  else if (sbar.secs > 60) p = ['1분 안에 보고하려면 전화 전에 무엇을 준비하겠어요?', 'SBAR 1분 초과'];
   else if (!state.handHygiene) p = ['환자에게 다가가기 전, 손 위생은 언제 해야 할까요?', '손 위생 안 함'];
   else p = ['내일 병실에 들어가면 가장 먼저 무엇을 확인하겠어요?', ''];
 
@@ -5472,7 +5471,7 @@ function sendSbar() {
   }
   sbar.done = true;
   sbar.secs = (performance.now() - sbar.firstAt) / 1000;
-  feed('📞 SBAR 보고 완료 (' + sbar.tries + '차 · ' + fmt(sbar.secs) + (sbar.secs <= 60 ? ' · 1분 이내' : ' · 1분 초과') + ') → 담당의: "' + SBAR_OK_REPLY + '"', 'good');
+  feed('📞 SBAR 보고 완료 (' + sbar.tries + '차 · ' + fmt(sbar.secs) + ' · 10분 이내' + ') → 담당의: "' + SBAR_OK_REPLY + '"', 'good');
   doctorSay(SBAR_OK_REPLY, true);
   toast('📞 담당의: ' + SBAR_OK_REPLY, 'good', 3600);
   $('sbarSend').disabled = true;
@@ -5910,9 +5909,9 @@ function end(reason) {
   }
   const ex = $('endExtra'); ex.innerHTML = '';
   {                                               // SBAR 보고 결과 (체크리스트 C10)
-    const c10 = sbar.done && sbar.secs <= 60;
+    const c10 = sbar.done;
     const st = sbar.done ? `${sbar.tries}차 완료 · ${fmt(sbar.secs)}` : sbar.tries ? '미완료' : '안 함';
-    let html = sbar.done ? `전화를 든 뒤 ${fmt(sbar.secs)} 만에 완료 (${sbar.secs <= 60 ? '1분 이내' : '1분 초과'})`
+    let html = sbar.done ? `전화를 든 뒤 ${fmt(sbar.secs)} 만에 완료 (제한시간 10분 이내)`
       : sbar.tries ? '필요한 요소가 빠져 보고가 완료되지 않았습니다.'
       : '출혈이 의심되면 활력징후·통증·배액량을 재사정한 뒤 즉시 SBAR로 보고합니다.';
     if (sbar.asked.length) html += '<div>담당의가 되물은 것: ' + escapeHtml([...new Set(sbar.asked)].join(' / ')) + '</div>';
